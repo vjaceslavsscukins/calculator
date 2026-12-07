@@ -284,7 +284,7 @@ $('more').addEventListener('click', e => {
 (async () => {
   try {
     TODAY = await (await fetch('/api/today')).json();
-    T = ymd(TODAY.meet); S = ymd(TODAY.start); NOTES = TODAY.allNotes.slice(0, TODAY.day + 1);
+    T = ymd(TODAY.meet); S = ymd(TODAY.start); NOTES = TODAY.allNotes;
     noteIdx = TODAY.day % TODAY.allNotes.length;
     renderStatic(); loadImage(0); loadAlbum();
   } catch { $('note').textContent = 'Не удалось загрузить мурчалку. Обнови страницу ♥'; }
