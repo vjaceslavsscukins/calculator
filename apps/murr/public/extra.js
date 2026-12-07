@@ -196,25 +196,10 @@ function footBox() {
 
 window.addEventListener('murr:today', (ev) => {
   T = ev.detail; root = $('extra'); if (!root) return;
-  const J = T.journey, cpBox = $('couponsBox');
-  const doneCount = () => T.wishes.filter((w) => w.status === 'done').length;
-  const parts = [
-    { id: 'q', title: 'Вопрос дня', el: questionBox(), sub: () => (T.question.answer ? 'ответ отправлен' : 'ждёт тебя') },
-    { id: 'mood', title: 'Настроение', el: moodBox(), sub: () => 'как ты сегодня' },
-    { id: 'trip', title: 'Путешествие', el: journeyBox(), sub: () => (J.chosen ? `${J.chosen.flag} ${J.chosen.name}` : 'выбрать страну') },
-    { id: 'wish', title: 'Мои хотелки', el: wishBox(), sub: () => (T.wishes.length ? `исполнено ${doneCount()} из ${T.wishes.length}` : 'записать первую') },
-    { id: 'cp', title: 'Купоны', el: (T.coupons || []).length ? cpBox : null, sub: () => 'подарки от меня' },
-    { id: 'diary', title: 'Мой дневник', el: diaryBox(), href: '/diary', sub: () => 'всё, что ты выбрала, и отметки' },
-    { id: 'care', title: 'Для тебя', el: careBox(), sub: () => 'заботка и предсказание' },
-  ].filter((t) => t.el);
-  const tiles = parts.map((t) => {
-    t.el.id = t.el.id || 's-' + t.id;
-    const body = [h('span', { class: 'tt' }, t.title), h('span', { class: 'sub' }, t.sub())];
-    if (t.href) return h('a', { class: 'tile', href: t.href }, ...body);
-    return h('button', { class: 'tile', type: 'button', on: { click: () => t.el.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, ...body);
-  });
-  const sur = surpriseBox(), foot = footBox();
-  root.replaceChildren(...[sur, h('nav', { class: 'hub', 'aria-label': 'Разделы' }, ...tiles), ...parts.filter((t) => t.el !== cpBox).map((t) => t.el), foot].filter(Boolean));
+  const parts = [['s-q', questionBox()], ['s-mood', moodBox()], ['s-trip', journeyBox()], ['s-wish', wishBox()], ['s-diary', diaryBox()], ['s-care', careBox()]].filter(([, el]) => el);
+  for (const [id, el] of parts) el.id = id;
+  const open = h('a', { class: 'diarybtn', href: '/diary' }, h('span', { class: 'tt' }, 'Мой дневник'), h('span', { class: 'sub' }, 'всё, что ты выбрала, и отметки «сделано»'));
+  root.replaceChildren(...[surpriseBox(), open, ...parts.map(([, el]) => el), footBox()].filter(Boolean));
   if (location.hash.startsWith('#s-')) setTimeout(() => $(location.hash.slice(1))?.scrollIntoView({ block: 'start' }), 150);
   if (T.streak > 1) $('streak').textContent = `Ты заходишь ${T.streak} ${plural(T.streak, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥`;
   fetch('/api/visit', { method: 'POST' }).catch(() => {});
