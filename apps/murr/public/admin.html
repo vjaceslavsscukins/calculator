@@ -90,11 +90,15 @@ function render(o) {
   app.append(h('div', { class: 'box' }, h('h2', {}, 'Свой вопрос дня'), h('label', {}, 'Номер дня', qd), qt,
     h('div', { class: 'row' }, h('button', { on: { click: async () => { await api('/api/admin/question', { day: Number(qd.value), text: qt.value }); qm.textContent = 'Сохранено'; } } }, 'Сохранить'), qm)));
 
-  // хотелки
-  app.append(h('div', { class: 'box' }, h('h2', {}, `Хотелки (${o.wishes.length})`), o.wishes.length ? null : h('div', {}, 'Пока пусто.'),
-    ...o.wishes.map((w) => { const sel = h('select', {}, h('option', { value: 'new' }, 'Новая'), h('option', { value: 'soon' }, 'Скоро'), h('option', { value: 'done' }, 'Исполнено')); sel.value = w.status;
-      sel.addEventListener('change', () => api('/api/admin/wish', { id: w.id, status: sel.value }));
-      return h('div', { class: 'item' }, h('small', {}, o.wishCats[w.cat] || ''), h('div', {}, w.text), w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--amber)' }, 'ссылка') : null, sel); })));
+  // хотелки: сначала невыполненные, потом исполненные
+  const wl = [...o.wishes].sort((x, y) => (x.status === 'done') - (y.status === 'done') || y.at - x.at);
+  const doneN = o.wishes.filter((w) => w.status === 'done').length;
+  const fmt = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  app.append(h('div', { class: 'box' }, h('h2', {}, `Хотелки: исполнено ${doneN} из ${o.wishes.length}`), o.wishes.length ? null : h('div', {}, 'Пока пусто.'),
+    ...wl.map((w) => { const sel = h('select', {}, h('option', { value: 'new' }, 'Новая'), h('option', { value: 'soon' }, 'Скоро'), h('option', { value: 'done' }, 'Исполнено')); sel.value = w.status;
+      sel.addEventListener('change', async () => { await api('/api/admin/wish', { id: w.id, status: sel.value }); load(); });
+      return h('div', { class: 'item', style: w.status === 'done' ? 'opacity:.65' : '' }, h('small', {}, `${o.wishCats[w.cat] || ''}, добавлено ${fmt(w.at)}${w.status === 'done' ? ', исполнено ✔' : ''}`),
+        h('div', { style: w.status === 'done' ? 'text-decoration:line-through' : '' }, w.text), w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--amber)' }, 'ссылка') : null, sel); })));
 
   app.append(h('div', { class: 'box' }, h('h2', {}, 'Ответы на вопрос дня'), o.answers.length ? null : h('div', {}, 'Пока пусто.'),
     ...o.answers.map((a) => h('div', { class: 'item' }, h('small', {}, `${a.date}: ${a.q}`), h('div', {}, a.text)))));
