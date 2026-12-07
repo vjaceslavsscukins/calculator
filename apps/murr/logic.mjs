@@ -1,5 +1,5 @@
 // Чистые функции без обращений к диску и сети: удобно проверять тестами.
-import { COUNTRIES, TIMES, QUESTIONS, CARE, PREDICTIONS, MOODS, STREAK_REWARDS } from './content2.mjs';
+import { COUNTRIES, TAGS, TEXT_HINTS, TIMES, QUESTIONS, CARE, PREDICTIONS, MOODS, STREAK_REWARDS } from './content2.mjs';
 
 // Страна выбирается один раз на весь квартал: из списка или своя.
 // chosen: { id } для страны из списка или { custom: 'Название' } для своей.
@@ -40,3 +40,17 @@ export function streakOf(daysSeen, today) {
 }
 
 export const clean = (s, max = 1000) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Подбор стран: tags — отмеченные варианты, text — её свободные пожелания.
+export function suggestCountries(tags = [], text = '') {
+  const want = new Set((Array.isArray(tags) ? tags : []).filter((t) => t in TAGS));
+  const low = String(text || '').toLowerCase();
+  for (const [tag, re] of TEXT_HINTS) if (re.test(low)) want.add(tag);
+  if (!want.size) return [];
+  return COUNTRIES
+    .map((c, i) => { const hit = c.tags.filter((t) => want.has(t)); return { c, i, hit, score: hit.length - (want.has('calm') && c.tags.includes('active') ? 0.5 : 0) - (want.has('warm') && c.tags.includes('cold') ? 1 : 0) - (want.has('cold') && c.tags.includes('warm') ? 1 : 0) }; })
+    .filter((x) => x.hit.length)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, 3)
+    .map(({ c, hit }) => ({ id: c.id, name: c.name, flag: c.flag, about: c.about, why: hit.slice(0, 3).map((t) => TAGS[t]) }));
+}

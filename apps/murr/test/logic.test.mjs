@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countryOf, journeyScene, streakOf, moodReply, clean } from '../logic.mjs';
+import { countryOf, journeyScene, streakOf, moodReply, clean, suggestCountries } from '../logic.mjs';
 import { COUNTRIES, MOODS, QUESTIONS, CARE, PREDICTIONS, STREAK_REWARDS } from '../content2.mjs';
 import { NOTES } from '../content.mjs';
 import { makeNotifier, esc } from '../notify.mjs';
@@ -41,4 +41,14 @@ test('Telegram: текст экранируется, без токена нич�
   assert.equal(await makeNotifier({}, () => { throw new Error('не должно вызываться'); })('привет'), false);
   let sent; const ok = await makeNotifier({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1' }, async (url, o) => { sent = { url, body: JSON.parse(o.body) }; return { ok: true }; })('<b>да</b>');
   assert.ok(ok); assert.match(sent.url, /bott\/sendMessage$/); assert.equal(sent.body.chat_id, '1'); assert.equal(sent.body.parse_mode, 'HTML');
+});
+
+test('подбор страны: по отметкам и по словам, до трёх вариантов с объяснением', () => {
+  const sea = suggestCountries(['sea', 'warm', 'calm']).map((x) => x.id);
+  assert.deepEqual(sea.slice(0, 2), ['greece', 'maldives']);
+  assert.ok(!suggestCountries(['cold', 'cozy']).some((x) => ['maldives', 'greece'].includes(x.id)), 'зимний уют не ведёт на пляж');
+  const byText = suggestCountries([], 'Хочу на море, вкусную еду и никуда не торопиться');
+  assert.equal(byText.length, 3); assert.ok(byText[0].why.length >= 2); assert.ok(byText[0].about.length === 3);
+  assert.deepEqual(suggestCountries([], 'ничего'), [], 'без отметок и понятных слов вариантов нет');
+  assert.deepEqual(suggestCountries(['нет такого'], ''), []);
 });

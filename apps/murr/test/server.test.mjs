@@ -57,6 +57,13 @@ test('ответ, настроение, страна, хотелка, купон
   assert.deepEqual(t.couponsUsed, [0]);
 });
 
+test('подбор страны отдаёт варианты и просит хоть что-то', async () => {
+  assert.equal((await j('/api/suggest', { tags: [], text: '' })).status, 400);
+  const r = await j('/api/suggest', { tags: ['sea', 'warm'], text: 'и вкусная паста' });
+  assert.equal(r.body.list.length, 3); assert.ok(r.body.list[0].why.length);
+  assert.ok((await j('/api/today')).body.journey.quiz.length >= 4);
+});
+
 test('раздел для вас закрыт без токена', async () => {
   assert.equal((await j('/api/admin/overview')).status, 401);
   assert.equal((await j('/api/admin/overview', null, { 'x-admin-token': 'wrong-token' })).status, 401);

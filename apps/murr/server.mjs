@@ -6,11 +6,11 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { NOTES, SCENES, SPECIAL, COUPONS } from './content.mjs';
-import { MOODS, COUNTRIES, PLAN_OPTIONS } from './content2.mjs';
+import { MOODS, COUNTRIES, PLAN_OPTIONS, TAGS, QUIZ } from './content2.mjs';
 import { openStore } from './store.mjs';
 import { generateImage } from './generate.mjs';
 import { makeNotifier, esc } from './notify.mjs';
-import { countryOf, journeyScene, questionFor, careFor, predictionFor, moodById, moodReply, streakRewards, streakOf, clean } from './logic.mjs';
+import { countryOf, suggestCountries, journeyScene, questionFor, careFor, predictionFor, moodById, moodReply, streakRewards, streakOf, clean } from './logic.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, 'public');
@@ -125,6 +125,7 @@ async function todayPayload() {
     journey: {
       chosen: countryOf(jr), plan: jr?.plan || null, planOptions: PLAN_OPTIONS,
       countries: COUNTRIES.map(({ id, name, flag, about }) => ({ id, name, flag, about })),
+      quiz: QUIZ.map((q) => ({ id: q.id, q: q.q, options: q.tags.map((t) => ({ tag: t, label: TAGS[t] })) })),
     },
     question: { text: questionFor(day, qo?.text), answer: ans?.text || null },
     mood: { options: MOODS.map(({ id, e, label }) => ({ id, e, label })), chosen: mood?.id || null, reply: mood ? moodReply(mood.id, day) : '' },
@@ -236,6 +237,14 @@ export const server = http.createServer(async (req, res) => {
       await store.kvSet('journey', { ...next, plan: prev && prev.id === c.id && prev.name === c.name ? (await getJourney()).plan || null : null, at: Date.now() });
       notify(`✈️ Она выбрала страну на весь квартал: <b>${esc(c.name)}</b> ${c.flag}${c.custom ? '\n(своя страна, нет в моём списке)' : ''}`);
       return json(res, 200, { ok: true, chosen: c });
+    }
+    if (req.method === 'POST' && p === '/api/suggest') {
+      const b = await readBody(req), text = clean(b.text, 500);
+      const tags = (Array.isArray(b.tags) ? b.tags : []).filter((t) => t in TAGS);
+      const list = suggestCountries(tags, text);
+      if (!list.length) return json(res, 400, { error: 'расскажи хотя бы пару слов или отметь что-нибудь' });
+      notify(`🧭 Она подбирает страну.\nОтметила: ${esc(tags.map((t) => TAGS[t]).join(', ') || 'ничего')}${text ? `\nНаписала: ${esc(text)}` : ''}\nПредложено: ${esc(list.map((x) => x.name).join(', '))}`);
+      return json(res, 200, { ok: true, list });
     }
     if (req.method === 'POST' && p === '/api/plan') {
       const b = await readBody(req), jr = await getJourney(), c = countryOf(jr), pick = PLAN_OPTIONS[Number(b.pick)];

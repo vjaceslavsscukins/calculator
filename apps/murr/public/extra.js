@@ -76,10 +76,24 @@ function journeyBox() {
       return;
     }
     const other = h('input', { class: 'field', maxlength: 40, placeholder: 'Название страны' });
-    body.append(h('p', { class: 'lead' }, 'Куда отправимся до нашей встречи? Выбери страну из списка или впиши любую свою.'),
-      h('div', { class: 'cards' }, J.countries.map((c) => h('details', { class: 'card' }, h('summary', {}, h('span', { class: 'fl' }, c.flag), c.name),
-        h('ul', {}, c.about.map((l) => h('li', {}, l))),
-        h('button', { class: 'btn', on: { click: () => choose({ id: c.id }) } }, 'Поехали сюда')))),
+    const sel = new Set(), results = h('div', { class: 'cards' }), msg = h('p', { class: 'saved' });
+    const wishes = h('textarea', { class: 'field', maxlength: 500, placeholder: 'Например: хочу на море, вкусно поесть и никуда не торопиться', style: 'margin-top:8px' });
+    const card = (c, why) => h('div', { class: 'card open' }, h('div', { class: 'cardhd' }, h('span', { class: 'fl' }, c.flag), c.name),
+      why ? h('p', { class: 'why' }, 'Подходит: ' + why.join(', ')) : null,
+      h('ul', {}, c.about.map((l) => h('li', {}, l))), h('button', { class: 'btn', on: { click: () => choose({ id: c.id }) } }, 'Поехали сюда'));
+    const quiz = J.quiz.map((q) => h('div', { class: 'qz' }, h('h3', {}, q.q), h('div', { class: 'chips' }, q.options.map((o) => {
+      const chip = h('button', { class: 'chip', type: 'button', on: { click: () => { sel.has(o.tag) ? sel.delete(o.tag) : sel.add(o.tag); chip.classList.toggle('on', sel.has(o.tag)); } } }, o.label); return chip; }))));
+    const go = h('button', { class: 'btn', on: { click: async () => {
+      go.disabled = true; const r = await post('/api/suggest', { tags: [...sel], text: wishes.value }); go.disabled = false;
+      if (!r.ok) { msg.textContent = r.error || 'Не получилось, попробуй ещё раз'; results.replaceChildren(); return; }
+      msg.textContent = 'Вот что подходит тебе больше всего:'; results.replaceChildren(...r.list.map((c) => card(c, c.why)));
+    } } }, 'Подобрать страны');
+    body.append(h('p', { class: 'lead' }, 'Расскажи, как ты хочешь отдохнуть, и котик подберёт страны. Отмечай всё, что нравится.'),
+      ...quiz, h('div', { class: 'qz' }, h('h3', {}, 'Свои пожелания'), wishes),
+      h('div', { class: 'row' }, go), msg, results,
+      h('details', { class: 'past' }, h('summary', {}, 'Или выбрать из всего списка'),
+        h('div', { class: 'cards', style: 'margin-top:10px' }, J.countries.map((c) => h('details', { class: 'card' }, h('summary', {}, h('span', { class: 'fl' }, c.flag), c.name),
+          h('ul', {}, c.about.map((l) => h('li', {}, l))), h('button', { class: 'btn', on: { click: () => choose({ id: c.id }) } }, 'Поехали сюда'))))),
       h('div', { class: 'given' }, h('h3', {}, 'Другая страна'), other,
         h('div', { class: 'row' }, h('button', { class: 'btn', on: { click: () => { if (other.value.trim()) choose({ custom: other.value }); } } }, 'Поедем сюда'))));
     if (J.chosen) body.append(h('div', { class: 'row' }, h('button', { class: 'btn ghost', on: { click: () => draw(false) } }, 'Оставить как было')));

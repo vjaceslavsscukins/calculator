@@ -49,3 +49,8 @@ details.past summary{cursor:pointer;color:var(--soft);margin-top:12px}
 .card ul{margin:0 0 12px;padding-left:18px;color:var(--soft)}
 .card ul li{margin:4px 0}
 .card .btn{margin-bottom:14px}
+.qz{margin-top:14px}
+.qz h3{font-size:22px}
+.card.open{border-color:var(--amber);background:rgba(255,178,94,.06);margin-top:8px}
+.cardhd{display:flex;gap:10px;align-items:center;padding:12px 0 4px;font-weight:800}
+.why{margin:0 0 6px;color:var(--amber);font-size:14px}
