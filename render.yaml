@@ -1,45 +1,24 @@
-# Render Blueprint: временный хостинг прототипа конструктора кухонь.
-# Прототип — одна статическая страница, сборка не нужна.
-# Когда проект переедет на Timeweb, этот файл можно удалить.
+# Render Blueprint ветки nikita: только «Мур-календарь» (apps/murr).
+# Сервисы калькулятора кухонь живут в основной ветке и здесь не нужны.
 services:
   - type: web
-    name: kitchen-prototype
-    runtime: static
-    staticPublishPath: ./prototype
-    routes:
-      - type: rewrite
-        source: /
-        destination: /kitchen.html
-    headers:
-      - path: /*
-        name: Cache-Control
-        value: no-cache
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-
-  # Сервер «только чтение» между нами и Битрикс24: ключ вебхука хранится только здесь.
-  # RELAY_TOKEN Render сгенерирует сам (Dashboard → kitchen-api → Environment), BITRIX24_WEBHOOK_URL введите при создании.
-  - type: web
-    name: kitchen-api
+    name: murr
     runtime: node
     plan: free
-    rootDir: apps/api
+    rootDir: apps/murr
     buildCommand: npm install
-    startCommand: node src/server.mjs
+    startCommand: node server.mjs
     healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: "22"
-      - key: BITRIX24_WEBHOOK_URL
+      # Ключ AITunnel — только здесь, в Render (Dashboard → murr → Environment). В код не писать.
+      - key: AITUNNEL_API_KEY
         sync: false
-      - key: RELAY_TOKEN
-        generateValue: true
-      # Общая база проектов для тестирования. DATABASE_URL — строка подключения PostgreSQL (Render → New → PostgreSQL → Internal Database URL).
-      # PROJECTS_TOKEN — главный код администратора (Render создаёт сам): им в программе («Проекты → Люди») заводят тестировщиков и выдают личные коды. Не раздавать.
+      # Строка подключения PostgreSQL (Internal Database URL): в ней хранятся картинки дня.
       - key: DATABASE_URL
         sync: false
-      - key: PROJECTS_TOKEN
+      - key: HER_NAME
+        sync: false
+      - key: ADMIN_TOKEN
         generateValue: true
-      - key: ALLOWED_ORIGINS
-        value: https://kitchen-prototype.onrender.com
