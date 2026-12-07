@@ -176,8 +176,12 @@ function footBox() {
 
 window.addEventListener('murr:today', (ev) => {
   T = ev.detail; root = $('extra'); if (!root) return;
-  const parts = [surpriseBox(), questionBox(), moodBox(), journeyBox(), wishBox(), diaryBox(), careBox(), footBox()].filter(Boolean);
-  root.replaceChildren(...parts);
+  const named = [['s-sur', surpriseBox()], ['s-q', questionBox()], ['s-mood', moodBox()], ['s-trip', journeyBox()], ['s-wish', wishBox()], ['s-diary', diaryBox()], ['s-care', careBox()], ['s-foot', footBox()]].filter(([, el]) => el);
+  for (const [id, el] of named) el.id = id;
+  const go = (id, label) => document.getElementById(id) ? h('button', { class: 'chip', type: 'button', on: { click: () => document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, label) : null;
+  const nav = h('nav', { class: 'quick', 'aria-label': 'Быстрый переход' }, h('div', { class: 'chips' }));
+  root.replaceChildren(nav, ...named.map(([, el]) => el));
+  nav.firstChild.append(...[go('s-q', 'Вопрос дня'), go('s-mood', 'Настроение'), go('s-trip', 'Страна'), go('s-wish', 'Хотелки'), go('s-diary', 'Мой дневник'), go('couponsBox', 'Купоны')].filter(Boolean));
   if (T.streak > 1) $('streak').textContent = `Ты заходишь ${T.streak} ${plural(T.streak, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥`;
   fetch('/api/visit', { method: 'POST' }).catch(() => {});
 });

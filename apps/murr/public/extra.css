@@ -58,3 +58,7 @@ details.past summary{cursor:pointer;color:var(--soft);margin-top:12px}
 .moods{display:flex;flex-wrap:wrap;gap:6px;font-size:26px;line-height:1}
 .given .k{font-size:14px;color:var(--soft);margin-top:4px}
 .given small{display:block;color:var(--soft)}
+.quick{margin-top:16px}
+.quick .chips{margin-top:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}
+.quick .chip{white-space:nowrap;flex:none}
+section.box{scroll-margin-top:12px}
