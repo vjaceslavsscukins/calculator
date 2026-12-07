@@ -3,7 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>До встречи 24 марта</title>
+<title>Мур-календарь</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1b110e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Мур">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/extra.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
@@ -126,6 +135,8 @@ button{font:inherit;color:inherit;cursor:pointer}
     <button class="more" id="more">Ещё мурчик</button>
   </section>
 
+  <div id="extra"></div>
+
 
   <section class="box" id="couponsBox" hidden>
     <div class="hd"><h2>Котик-купоны</h2><span>открываются по пути</span></div>
@@ -190,28 +201,26 @@ function renderStatic() {
   const past = Math.max(0, t.day);
   $('past').textContent = past ? 'позади ' + past + ' ' + plural(past, ['день', 'дня', 'дней']) : 'путь начался ♥';
   $('ahead').textContent = left > 0 ? 'обнимашки ' + T.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'мы рядом';
-  streak(t.day); coupons(left);
+  streak(); coupons(left);
 }
 
-function streak(day) {
-  const seen = new Set(ls.get('seen', [])); seen.add(day); ls.set('seen', [...seen]);
-  let n = 0; while (seen.has(day - n)) n++;
-  $('streak').textContent = n > 1 ? `Ты заходишь ${n} ${plural(n, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥` : 'Заходи завтра: котик приготовит новую картинку ♥';
-}
+function streak() { $('streak').textContent = 'Заходи завтра: котик приготовит новую картинку ♥'; }
 
 function coupons(left) {
   const list = TODAY.coupons || []; if (!list.length) return;
   $('couponsBox').hidden = false;
-  const used = new Set(ls.get('used', []));
+  const used = new Set(TODAY.couponsUsed || []);
   $('coupons').innerHTML = list.map((c, i) => {
     const on = left <= c.left, u = used.has(i);
     return `<button class="cp${on ? ' on' : ''}${u ? ' used' : ''}" data-i="${i}" ${on ? '' : 'disabled'}><span class="ic">${on ? (u ? '✔' : '🎟') : '🔒'}</span><span><b>${on ? c.title : 'Секретный купон'}</b><small>${on ? c.text : 'откроется, когда останется ' + c.left + ' ' + plural(c.left, ['день', 'дня', 'дней'])}</small></span></button>`;
   }).join('');
   $('coupons').onclick = e => {
     const b = e.target.closest('.cp.on'); if (!b) return;
-    const i = +b.dataset.i, s = new Set(ls.get('used', []));
-    s.has(i) ? s.delete(i) : s.add(i); ls.set('used', [...s]);
-    if (s.has(i)) burst(e.clientX, e.clientY, 12);
+    const i = +b.dataset.i, s = new Set(TODAY.couponsUsed || []);
+    const now = !s.has(i); now ? s.add(i) : s.delete(i);
+    TODAY.couponsUsed = [...s];
+    fetch('/api/coupon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ i, used: now }) }).catch(() => {});
+    if (now) burst(e.clientX, e.clientY, 12);
     coupons(left);
   };
 }
@@ -273,6 +282,7 @@ function tick() {
   $('unit').textContent = unit; $('tick').textContent = tk; $('mood').textContent = mood;
 }
 
+window.addEventListener('murr:burst', e => burst(e.detail.x, e.detail.y, 16));
 $('hero').addEventListener('pointerdown', e => burst(e.clientX, e.clientY, 9));
 $('more').addEventListener('click', e => {
   if (NOTES.length < 2) return;
@@ -287,11 +297,13 @@ $('more').addEventListener('click', e => {
     T = ymd(TODAY.meet); S = ymd(TODAY.start); NOTES = TODAY.allNotes;
     noteIdx = TODAY.day % TODAY.allNotes.length;
     renderStatic(); loadImage(0); loadAlbum();
+    window.dispatchEvent(new CustomEvent('murr:today', { detail: TODAY }));
   } catch { $('note').textContent = 'Не удалось загрузить мурчалку. Обнови страницу ♥'; }
   tick(); setInterval(tick, 1000);
 })();
 }
 </script>
-
+<script src="/extra.js"></script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
 </body>
 </html>

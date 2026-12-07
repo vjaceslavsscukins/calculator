@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Мур-календарь: для меня</title>
+<style>
+:root{color-scheme:dark;--bg:#1b110e;--card:#271a15;--ink:#f7eadf;--soft:#cdb3a2;--amber:#ffb25e;--pink:#f4a3b6;--line:rgba(255,222,196,.16)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.w{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:24px;margin:8px 0 14px}
+h2{font-size:18px;margin:0 0 10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
+input,textarea,select,button{font:inherit;color:var(--ink)}
+input,textarea,select{width:100%;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.05);padding:9px 10px;margin-top:6px}
+button{cursor:pointer;border-radius:999px;border:1.5px solid var(--pink);background:rgba(244,163,182,.12);padding:8px 16px;font-weight:700;min-height:42px}
+button.ghost{border-color:var(--line);background:none}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.item{border-top:1px solid var(--line);padding:9px 0}
+.item small{color:var(--soft);display:block}
+label{display:block;margin-top:10px;color:var(--soft);font-size:14px}
+.ok{color:var(--amber)}
+.err{color:#ff9d9d}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Мур-календарь: для меня</h1>
+  <div class="box" id="login">
+    <h2>Токен</h2>
+    <p style="margin:0;color:var(--soft)">Тот самый ADMIN_TOKEN из Render → murr → Environment.</p>
+    <input id="tok" type="password" autocomplete="off" placeholder="Токен">
+    <div class="row"><button id="go">Войти</button><span id="lerr" class="err"></span></div>
+  </div>
+  <div id="app" hidden></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn); else if (v === true) e.setAttribute(k, ''); else if (v != null && v !== false) e.setAttribute(k, v); } for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c))); return e; };
+let TOKEN = ''; try { TOKEN = sessionStorage.getItem('tok') || ''; } catch {}
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'x-admin-token': TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j;
+};
+const fileB64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
+const dateOf = (start, d) => { const t = new Date(start + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+
+async function load() {
+  let o; try { o = await api('/api/admin/overview'); } catch (e) { $('lerr').textContent = 'Не подошёл токен'; $('login').hidden = false; $('app').hidden = true; return; }
+  try { sessionStorage.setItem('tok', TOKEN); } catch {}
+  $('login').hidden = true; $('app').hidden = false; render(o);
+}
+
+function render(o) {
+  const app = $('app'); app.replaceChildren();
+  const st = o.status;
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Состояние'),
+    h('div', {}, `Сегодня: день ${o.today + 1}, ${o.todayDate}. Хранилище: ${st.store === 'postgres' ? 'база данных' : 'ВРЕМЕННЫЙ ДИСК (подключите DATABASE_URL)'}.`),
+    h('div', {}, `Картинок готово: ${st.days.length}. Потрачено на картинки: ${st.spentRub.toFixed(2)} ₽.`),
+    st.lastError ? h('div', { class: 'err' }, 'Последняя ошибка: ' + st.lastError) : null,
+    h('div', {}, 'Telegram: ' + (st.telegram ? 'подключён' : 'не подключён')),
+    h('div', { class: 'row' }, h('button', { on: { click: async (e) => { const r = await api('/api/admin/test-telegram', {}); e.target.textContent = r.sent ? 'Отправлено' : 'Не ушло, проверьте токен и chat id'; } } }, 'Проверить Telegram'))));
+
+  // сюрпризы
+  const day = h('input', { type: 'number', min: 0, max: 400, value: o.today }), dl = h('div', { class: 'ok' }, dateOf(o.start, o.today));
+  day.addEventListener('input', () => dl.textContent = dateOf(o.start, Number(day.value) || 0));
+  const title = h('input', { maxlength: 120, placeholder: 'Заголовок, например «Для тебя»' });
+  const text = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'Что написать' });
+  const link = h('input', { placeholder: 'Ссылка (песня, видео), по желанию' });
+  const file = h('input', { type: 'file', accept: 'image/*,audio/*' });
+  const msg = h('span');
+  const save = h('button', { on: { click: async () => {
+    save.disabled = true; msg.className = ''; msg.textContent = 'Сохраняю…';
+    try {
+      const body = { day: Number(day.value), title: title.value, text: text.value, link: link.value };
+      if (file.files[0]) { if (file.files[0].size > 6_000_000) throw new Error('файл больше 6 МБ'); body.media = { mime: file.files[0].type, b64: await fileB64(file.files[0]) }; }
+      await api('/api/admin/surprise', body); load();
+    } catch (e) { msg.className = 'err'; msg.textContent = e.message; save.disabled = false; }
+  } } }, 'Сохранить сюрприз');
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Сюрприз на день'),
+    h('label', {}, 'Номер дня (0 = 7 декабря)', day), dl, h('label', {}, 'Заголовок', title), h('label', {}, 'Текст', text), h('label', {}, 'Ссылка', link), h('label', {}, 'Фото или голосовое (до 6 МБ)', file),
+    h('div', { class: 'row' }, save, msg),
+    ...o.surprises.map((s) => h('div', { class: 'item' }, h('small', {}, `день ${s.day + 1}, ${s.date}${s.day > o.today ? ' (ещё впереди)' : ''}`), h('b', {}, s.title), s.text ? h('div', {}, s.text) : null, s.media ? h('div', {}, s.mime.startsWith('image/') ? 'есть фото' : 'есть голосовое') : null,
+      h('div', { class: 'row' }, h('button', { class: 'ghost', on: { click: () => { day.value = s.day; day.dispatchEvent(new Event('input')); title.value = s.title; text.value = s.text; link.value = s.link; scrollTo(0, 0); } } }, 'Изменить'), h('button', { class: 'ghost', on: { click: async () => { await api('/api/admin/surprise/delete', { day: s.day }); load(); } } }, 'Удалить'))))));
+
+  // вопрос дня
+  const qd = h('input', { type: 'number', min: 0, value: o.today + 1 }), qt = h('input', { maxlength: 300, placeholder: 'Свой вопрос на этот день (пусто = вернуть обычный)' }), qm = h('span', { class: 'ok' });
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Свой вопрос дня'), h('label', {}, 'Номер дня', qd), qt,
+    h('div', { class: 'row' }, h('button', { on: { click: async () => { await api('/api/admin/question', { day: Number(qd.value), text: qt.value }); qm.textContent = 'Сохранено'; } } }, 'Сохранить'), qm)));
+
+  // хотелки
+  app.append(h('div', { class: 'box' }, h('h2', {}, `Хотелки (${o.wishes.length})`), o.wishes.length ? null : h('div', {}, 'Пока пусто.'),
+    ...o.wishes.map((w) => { const sel = h('select', {}, h('option', { value: 'new' }, 'Новая'), h('option', { value: 'soon' }, 'Скоро'), h('option', { value: 'done' }, 'Исполнено')); sel.value = w.status;
+      sel.addEventListener('change', () => api('/api/admin/wish', { id: w.id, status: sel.value }));
+      return h('div', { class: 'item' }, h('small', {}, o.wishCats[w.cat] || ''), h('div', {}, w.text), w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--amber)' }, 'ссылка') : null, sel); })));
+
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Ответы на вопрос дня'), o.answers.length ? null : h('div', {}, 'Пока пусто.'),
+    ...o.answers.map((a) => h('div', { class: 'item' }, h('small', {}, `${a.date}: ${a.q}`), h('div', {}, a.text)))));
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Настроения'), o.moods.length ? null : h('div', {}, 'Пока пусто.'),
+    ...o.moods.map((m) => h('div', { class: 'item' }, `${m.date}: ${m.e} ${m.mood}`))));
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Выбранные страны'), o.countries.length ? null : h('div', {}, 'Пока пусто.'),
+    ...o.countries.map((c) => h('div', { class: 'item' }, `Неделя ${c.week + 1}: ${c.id}`))));
+}
+$('go').addEventListener('click', () => { TOKEN = $('tok').value.trim(); $('lerr').textContent = ''; load(); });
+$('tok').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
+if (TOKEN) load();
+</script>
+</body>
+</html>

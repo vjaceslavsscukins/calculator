@@ -20,5 +20,19 @@ services:
         sync: false
       - key: HER_NAME
         sync: false
+      # Telegram: токен бота от @BotFather и ваш chat_id. Сюда приходят её ответы, настроение и хотелки.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      # Часы «у тебя / у меня» (необязательно): часовой пояс и название города.
+      - key: HER_TZ
+        sync: false
+      - key: HER_CITY
+        sync: false
+      - key: HIS_TZ
+        sync: false
+      - key: HIS_CITY
+        sync: false
       - key: ADMIN_TOKEN
         generateValue: true
