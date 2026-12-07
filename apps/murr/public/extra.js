@@ -12,6 +12,17 @@ const h = (tag, props = {}, ...kids) => {
 };
 const post = async (url, body) => { try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); return await r.json(); } catch { return { error: 'нет связи' }; } };
 const ls = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const shrink = (file, max = 1200) => new Promise((ok, no) => {
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    ok({ b64: c.toDataURL('image/jpeg', 0.82).split(',')[1], mime: 'image/jpeg', preview: c.toDataURL('image/jpeg', 0.5) });
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); no(new Error('не открылось фото')); };
+  img.src = url;
+});
 const plural = (n, f) => { const a = n % 10, b = n % 100; return f[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? 1 : 2]; };
 const box = (title, hint) => h('section', { class: 'box' }, h('div', { class: 'hd' }, h('h2', {}, title), hint ? h('span', {}, hint) : null));
 
@@ -107,7 +118,14 @@ function wishBox() {
   const text = h('input', { class: 'field', maxlength: 300, placeholder: 'Чего хочется?' });
   const link = h('input', { class: 'field', maxlength: 500, placeholder: 'Ссылка, если есть', style: 'margin-top:8px' });
   const cat = h('div', { class: 'chips' });
-  let cur = 'gift';
+  let cur = 'gift', photo = null;
+  const pv = h('div', { class: 'pv' }), msg = h('p', { class: 'saved' });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, on: { change: async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    try { photo = await shrink(f); drawPv(); msg.textContent = ''; } catch (err) { msg.textContent = 'Фото не открылось, попробуй другое.'; }
+  } } });
+  const drawPv = () => pv.replaceChildren(...(photo ? [h('img', { src: photo.preview, alt: 'выбранное фото' }), h('button', { class: 'rm', type: 'button', on: { click: () => { photo = null; drawPv(); } } }, 'убрать фото')] : []));
+  const pick = h('button', { class: 'btn ghost', type: 'button', on: { click: () => file.click() } }, 'Добавить фото');
   const drawCats = () => cat.replaceChildren(...Object.entries(T.wishCats).map(([id, name]) => h('button', { class: 'chip' + (id === cur ? ' on' : ''), type: 'button', on: { click: () => { cur = id; drawCats(); } } }, name)));
   const draw = () => {
     const done = T.wishes.filter((w) => w.status === 'done').length;
@@ -121,18 +139,20 @@ function wishBox() {
       } } }, isDone ? '✓' : '');
       return h('li', { class: isDone ? 'fulfilled' : '' },
         h('div', { class: 't' }, h('div', { class: 'wt' }, w.text), h('div', { class: 'k' }, [T.wishCats[w.cat] || '', w.status === 'soon' ? 'скоро ♥' : '', isDone ? 'исполнено ♥' : ''].filter(Boolean).join(' · ')),
+          w.photo ? h('a', { href: w.photo, target: '_blank', rel: 'noopener', class: 'ph' }, h('img', { src: w.photo, alt: 'фото к хотелке', loading: 'lazy' })) : null,
           w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer' }, 'ссылка') : null,
           h('button', { class: 'rm', on: { click: async () => { await post('/api/wish/delete', { id: w.id }); T.wishes = T.wishes.filter((x) => x.id !== w.id); draw(); } } }, 'убрать')),
         tick);
     }));
   };
   const add = h('button', { class: 'btn', on: { click: async () => {
-    if (!text.value.trim()) return; add.disabled = true;
-    const r = await post('/api/wish', { text: text.value, cat: cur, link: link.value }); add.disabled = false;
-    if (r.ok) { T.wishes.unshift({ id: r.id, text: text.value.trim(), cat: cur, link: link.value.trim(), status: 'new' }); text.value = ''; link.value = ''; draw(); }
+    if (!text.value.trim()) return; add.disabled = true; msg.textContent = '';
+    const r = await post('/api/wish', { text: text.value, cat: cur, link: link.value, photo: photo ? { b64: photo.b64, mime: photo.mime } : undefined }); add.disabled = false;
+    if (r.ok) { T.wishes.unshift(r.wish || { id: r.id, text: text.value.trim(), cat: cur, link: link.value.trim(), status: 'new' }); text.value = ''; link.value = ''; photo = null; drawPv(); draw(); }
+    else msg.textContent = r.error || 'Не получилось, попробуй ещё раз.';
   } } }, 'Добавить в список');
   drawCats(); draw();
-  b.append(text, cat, link, h('div', { class: 'row' }, add), list);
+  b.append(text, cat, link, h('div', { class: 'row' }, pick, add), file, pv, msg, list);
   return b;
 }
 
@@ -176,42 +196,26 @@ function footBox() {
 
 window.addEventListener('murr:today', (ev) => {
   T = ev.detail; root = $('extra'); if (!root) return;
-  const J = T.journey;
-  const cpBox = $('couponsBox');
+  const J = T.journey, cpBox = $('couponsBox');
   const doneCount = () => T.wishes.filter((w) => w.status === 'done').length;
-  const tabs = [
-    { id: 'q', title: 'Вопрос дня', build: questionBox, sub: () => (T.question.answer ? 'ответ отправлен' : 'ждёт тебя') },
-    { id: 'mood', title: 'Настроение', build: moodBox, sub: () => 'как ты сегодня' },
-    { id: 'trip', title: 'Путешествие', build: journeyBox, sub: () => (J.chosen ? `${J.chosen.flag} ${J.chosen.name}` : 'выбрать страну') },
-    { id: 'wish', title: 'Мои хотелки', build: wishBox, sub: () => (T.wishes.length ? `записано ${T.wishes.length}, исполнено ${doneCount()}` : 'записать первую') },
-    { id: 'cp', title: 'Купоны', node: cpBox, show: () => (T.coupons || []).length > 0, sub: () => 'подарки от меня' },
-    { id: 'diary', title: 'Мой дневник', build: diaryBox, fresh: true, sub: () => 'всё, что ты выбрала' },
-    { id: 'care', title: 'Для тебя', build: careBox, sub: () => 'заботка и предсказание' },
-  ].filter((t) => !t.show || t.show());
-  for (const t of tabs) {
-    t.panel = h('div', { class: 'panel', id: 's-' + t.id, hidden: true });
-    if (t.node) { t.panel.append(t.node); } else { const el = t.build(); if (!el) { t.dead = true; continue; } t.panel.append(el); }
-  }
-  const live = tabs.filter((t) => !t.dead);
-  const tiles = live.map((t) => {
-    const sub = h('span', { class: 'sub' }, t.sub());
-    const btn = h('button', { class: 'tile', type: 'button', 'aria-pressed': 'false', on: { click: () => open(t.id, true) } }, h('span', { class: 'tt' }, t.title), sub);
-    t.btn = btn; t.subEl = sub; return btn;
+  const parts = [
+    { id: 'q', title: 'Вопрос дня', el: questionBox(), sub: () => (T.question.answer ? 'ответ отправлен' : 'ждёт тебя') },
+    { id: 'mood', title: 'Настроение', el: moodBox(), sub: () => 'как ты сегодня' },
+    { id: 'trip', title: 'Путешествие', el: journeyBox(), sub: () => (J.chosen ? `${J.chosen.flag} ${J.chosen.name}` : 'выбрать страну') },
+    { id: 'wish', title: 'Мои хотелки', el: wishBox(), sub: () => (T.wishes.length ? `исполнено ${doneCount()} из ${T.wishes.length}` : 'записать первую') },
+    { id: 'cp', title: 'Купоны', el: (T.coupons || []).length ? cpBox : null, sub: () => 'подарки от меня' },
+    { id: 'diary', title: 'Мой дневник', el: diaryBox(), href: '/diary', sub: () => 'всё, что ты выбрала, и отметки' },
+    { id: 'care', title: 'Для тебя', el: careBox(), sub: () => 'заботка и предсказание' },
+  ].filter((t) => t.el);
+  const tiles = parts.map((t) => {
+    t.el.id = t.el.id || 's-' + t.id;
+    const body = [h('span', { class: 'tt' }, t.title), h('span', { class: 'sub' }, t.sub())];
+    if (t.href) return h('a', { class: 'tile', href: t.href }, ...body);
+    return h('button', { class: 'tile', type: 'button', on: { click: () => t.el.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, ...body);
   });
-  const open = (id, scroll) => {
-    const cur = live.find((t) => t.id === id) || live[0]; if (!cur) return;
-    ls.set('murr-tab', cur.id);
-    for (const t of live) {
-      const on = t === cur;
-      t.panel.hidden = !on; t.btn.classList.toggle('on', on); t.btn.setAttribute('aria-pressed', String(on));
-      t.subEl.textContent = t.sub();
-    }
-    if (cur.fresh) { const el = cur.build(); if (el) cur.panel.replaceChildren(el); }
-    if (scroll) cur.panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
   const sur = surpriseBox(), foot = footBox();
-  root.replaceChildren(...[sur, h('nav', { class: 'hub', 'aria-label': 'Разделы' }, ...tiles), ...live.map((t) => t.panel), foot].filter(Boolean));
-  open(ls.get('murr-tab', 'q'), false);
+  root.replaceChildren(...[sur, h('nav', { class: 'hub', 'aria-label': 'Разделы' }, ...tiles), ...parts.filter((t) => t.el !== cpBox).map((t) => t.el), foot].filter(Boolean));
+  if (location.hash.startsWith('#s-')) setTimeout(() => $(location.hash.slice(1))?.scrollIntoView({ block: 'start' }), 150);
   if (T.streak > 1) $('streak').textContent = `Ты заходишь ${T.streak} ${plural(T.streak, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥`;
   fetch('/api/visit', { method: 'POST' }).catch(() => {});
 });

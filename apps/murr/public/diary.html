@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой дневник</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1b110e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/extra.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b110e;--card:#271a15;--ink:#f7eadf;--soft:#cdb3a2;--amber:#ffb25e;--pink:#f4a3b6;--line:rgba(255,222,196,.16)}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;min-height:100%;background:radial-gradient(60vmax 50vmax at 85% 8%,rgba(255,168,80,.16),transparent 70%),var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:hidden}
+h1,h2,.hand{font-family:Caveat,cursive;font-weight:700;margin:0;line-height:1.05}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--amber)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.wrap{width:min(560px,100%);margin:0 auto;padding:16px 16px 48px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.top a{color:var(--soft);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+h1{font-size:44px;margin-top:6px}
+.lead{color:var(--soft);margin:4px 0 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px 18px;margin-top:16px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.hd h2{font-size:30px}
+.hd span{color:var(--soft);font-size:15px}
+.bar{height:10px;border-radius:10px;background:rgba(255,255,255,.08);margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:10px;background:linear-gradient(90deg,var(--pink),var(--amber));transition:width .6s}
+.wl li{align-items:flex-start}
+.wl .wtick{margin-top:2px}
+.empty{color:var(--soft);margin:12px 0 0}
+.cty{font:700 36px/1.1 Caveat,cursive;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← К календарю</a><a href="/#s-wish">Добавить хотелку</a></div>
+  <h1>Мой дневник</h1>
+  <p class="lead">Здесь всё, что ты выбрала. Нажми на квадратик справа, когда что-то сбылось.</p>
+  <main id="app"><p class="empty">Загружаю…</p></main>
+</div>
+<script>
+(() => {
+const $ = (id) => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+};
+const post = async (url, body) => { try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }); return await r.json(); } catch { return { error: 'нет связи' }; } };
+const box = (title, hint) => h('section', { class: 'box' }, h('div', { class: 'hd' }, h('h2', {}, title), hint ? h('span', {}, hint) : null));
+const app = $('app');
+let T, filter = 'all';
+
+function wishesBox() {
+  const b = box('Мои хотелки'), hint = b.querySelector('.hd span') || b.querySelector('.hd').appendChild(h('span')), bar = h('i'), list = h('ul', { class: 'wl' });
+  const chips = h('div', { class: 'chips' });
+  const draw = () => {
+    const total = T.wishes.length, done = T.wishes.filter((w) => w.status === 'done').length;
+    hint.textContent = total ? `исполнено ${done} из ${total}` : '';
+    bar.style.width = total ? Math.round((done / total) * 100) + '%' : '0';
+    chips.replaceChildren(...[['all', 'Все'], ['new', 'Ждут'], ['done', 'Исполнено']].map(([id, label]) => h('button', { class: 'chip' + (filter === id ? ' on' : ''), type: 'button', on: { click: () => { filter = id; draw(); } } }, label)));
+    const shown = T.wishes.filter((w) => filter === 'all' || (filter === 'done') === (w.status === 'done'))
+      .sort((x, y) => (x.status === 'done') - (y.status === 'done'));
+    list.replaceChildren(...(shown.length ? shown.map((w) => {
+      const isDone = w.status === 'done';
+      const tick = h('button', { class: 'wtick' + (isDone ? ' on' : ''), role: 'checkbox', 'aria-checked': String(isDone), 'aria-label': isDone ? 'Исполнено, снять отметку' : 'Отметить исполненным', on: { click: async () => {
+        const next = !isDone, r = await post('/api/wish/done', { id: w.id, done: next });
+        if (r.ok) { w.status = next ? 'done' : 'new'; draw(); }
+      } } }, isDone ? '✓' : '');
+      return h('li', { class: isDone ? 'fulfilled' : '' },
+        h('div', { class: 't' }, h('div', { class: 'wt' }, w.text), h('div', { class: 'k' }, [T.wishCats[w.cat] || '', w.status === 'soon' ? 'скоро ♥' : '', isDone ? 'исполнено ♥' : ''].filter(Boolean).join(' · ')),
+          w.photo ? h('a', { href: w.photo, target: '_blank', rel: 'noopener', class: 'ph' }, h('img', { src: w.photo, alt: 'фото к хотелке', loading: 'lazy' })) : null,
+          w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer' }, 'ссылка') : null),
+        tick);
+    }) : [h('li', { class: 'empty', style: 'border:0;padding:0' }, total ? 'Здесь пока пусто.' : 'Пока ничего не записано. Добавь первую хотелку в календаре.')]));
+  };
+  draw();
+  b.append(h('div', { class: 'bar', 'aria-hidden': 'true' }, bar), chips, list);
+  return b;
+}
+
+function countryBox() {
+  const J = T.journey, b = box('Страна на квартал');
+  b.querySelector('.hd').append(h('a', { href: '/#s-trip', style: 'font-size:15px' }, J.chosen ? 'выбрать другую' : 'выбрать страну'));
+  if (J.chosen) {
+    b.append(h('p', { class: 'cty' }, `${J.chosen.flag} ${J.chosen.name}`));
+    if (J.plan) b.append(h('p', { class: 'lead' }, 'Первым делом там: ' + J.plan + '. Эта цель лежит среди хотелок, там её можно отметить.'));
+  } else b.append(h('p', { class: 'empty' }, 'Пока не выбрана.'));
+  return b;
+}
+
+function couponsBox() {
+  const list = T.coupons || []; if (!list.length) return null;
+  const used = new Set(T.couponsUsed || []);
+  return box('Купоны', `использовано ${used.size} из ${list.length}`);
+}
+
+function moodBox() {
+  const m = T.diary.moods; const b = box('Настроение по дням');
+  b.append(m.length ? h('div', { class: 'moods', style: 'margin-top:10px' }, m.slice(0, 60).map((x) => h('span', { title: `${x.date}: ${x.label}` }, x.e))) : h('p', { class: 'empty' }, 'Пока ничего не отмечено.'));
+  return b;
+}
+
+function answersBox() {
+  const a = T.diary.answers; const b = box('Мои ответы', `${a.length}`);
+  if (!a.length) b.append(h('p', { class: 'empty' }, 'Ответов пока нет.'));
+  for (const x of a) b.append(h('div', { class: 'given' }, h('small', {}, `${x.date}: ${x.q}`), h('div', {}, x.text)));
+  return b;
+}
+
+fetch('/api/today').then((r) => r.json()).then((d) => {
+  T = d;
+  app.replaceChildren(...[wishesBox(), countryBox(), couponsBox(), moodBox(), answersBox()].filter(Boolean));
+}).catch(() => { app.replaceChildren(h('p', { class: 'empty' }, 'Не получилось загрузиться. Проверь интернет и обнови страницу.')); });
+})();
+</script>
+</body>
+</html>

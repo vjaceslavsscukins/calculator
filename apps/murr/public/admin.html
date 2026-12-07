@@ -98,7 +98,7 @@ function render(o) {
     ...wl.map((w) => { const sel = h('select', {}, h('option', { value: 'new' }, 'Новая'), h('option', { value: 'soon' }, 'Скоро'), h('option', { value: 'done' }, 'Исполнено')); sel.value = w.status;
       sel.addEventListener('change', async () => { await api('/api/admin/wish', { id: w.id, status: sel.value }); load(); });
       return h('div', { class: 'item', style: w.status === 'done' ? 'opacity:.65' : '' }, h('small', {}, `${o.wishCats[w.cat] || ''}, добавлено ${fmt(w.at)}${w.status === 'done' ? ', исполнено ✔' : ''}`),
-        h('div', { style: w.status === 'done' ? 'text-decoration:line-through' : '' }, w.text), w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--amber)' }, 'ссылка') : null, sel); })));
+        h('div', { style: w.status === 'done' ? 'text-decoration:line-through' : '' }, w.text), w.photo ? h('a', { href: w.photo, target: '_blank', rel: 'noopener' }, h('img', { src: w.photo, alt: 'фото к хотелке', style: 'display:block;max-width:160px;border-radius:12px;margin:6px 0' })) : null, w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--amber)' }, 'ссылка') : null, sel); })));
 
   app.append(h('div', { class: 'box' }, h('h2', {}, 'Ответы на вопрос дня'), o.answers.length ? null : h('div', {}, 'Пока пусто.'),
     ...o.answers.map((a) => h('div', { class: 'item' }, h('small', {}, `${a.date}: ${a.q}`), h('div', {}, a.text)))));

@@ -107,3 +107,21 @@ test('визит считается один раз в день', async () => {
   await j('/api/visit', {}); await j('/api/visit', {});
   const t = (await j('/api/today')).body; assert.equal(t.streak, 1);
 });
+
+test('страница «Мой дневник» отдаётся', async () => {
+  const r = await fetch(base + '/diary'); assert.equal(r.status, 200); assert.match(await r.text(), /Мой дневник/);
+});
+
+test('хотелка с фото: фото сжимается, отдаётся и удаляется вместе с хотелкой', async () => {
+  const png = await sharp({ create: { width: 2400, height: 1600, channels: 3, background: '#d88' } }).png().toBuffer();
+  const r = await j('/api/wish', { text: 'Платье как на фото', cat: 'gift', photo: { b64: png.toString('base64'), mime: 'image/png' } });
+  assert.equal(r.body.ok, true); assert.match(r.body.wish.photo, /^\/api\/media\/[a-f0-9]{18}$/);
+  const img = await fetch(base + r.body.wish.photo); assert.equal(img.status, 200); assert.equal(img.headers.get('content-type'), 'image/webp');
+  const meta = await sharp(Buffer.from(await img.arrayBuffer())).metadata(); assert.ok(meta.width <= 1200, 'уменьшено до 1200');
+  assert.ok((await j('/api/today')).body.wishes.some((w) => w.id === r.body.id && w.photo), 'фото есть в списке');
+  const adm = await j('/api/admin/overview', null, ADMIN); assert.ok(adm.body.wishes.find((w) => w.id === r.body.id).photo, 'админ видит фото');
+  const bad = await j('/api/wish', { text: 'Не фото', photo: { b64: Buffer.from('просто текст').toString('base64'), mime: 'image/png' } });
+  assert.equal(bad.status, 400);
+  await j('/api/wish/delete', { id: r.body.id });
+  assert.equal((await fetch(base + r.body.wish.photo)).status, 404, 'фото удалено вместе с хотелкой');
+});

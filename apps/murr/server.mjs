@@ -101,6 +101,7 @@ const WISH_CATS = { gift: 'Подарок', place: 'Место', food: 'Вкус
 async function visitDays() { return (await store.kvList('visit:')).map(([k]) => Number(k.slice(6))); }
 async function wishes() { return (await store.kvList('wish:')).map(([, v]) => v).sort((a, b) => b.at - a.at); }
 const mediaUrl = (s) => (s.mediaId ? `/api/media/${s.mediaId}` : null);
+const wishOut = ({ id, text, cat, link, status, photoId, at }) => ({ id, text, cat, link, status, at, photo: photoId ? `/api/media/${photoId}` : null });
 
 async function todayPayload() {
   const day = dayIndex();
@@ -133,7 +134,7 @@ async function todayPayload() {
     },
     question: { text: questionFor(day, qo?.text), answer: ans?.text || null },
     mood: { options: MOODS.map(({ id, e, label }) => ({ id, e, label })), chosen: mood?.id || null, reply: mood ? moodReply(mood.id, day) : '' },
-    diary: { answers, moods }, surprises, wishes: wl.map(({ id, text, cat, link, status }) => ({ id, text, cat, link, status })), wishCats: WISH_CATS,
+    diary: { answers, moods }, surprises, wishes: wl.map(wishOut), wishCats: WISH_CATS,
     care: careFor(day), prediction: predictionFor(day),
     streak, rewards: streakRewards(streak), clocks: config.clocks,
   };
@@ -153,6 +154,20 @@ async function saveMedia(day, media) {
   await store.kvSet(`media:${id}`, { day, mime });
   return { id, mime };
 }
+
+async function saveWishPhoto(photo) {
+  const raw = Buffer.from(String(photo?.b64 || ''), 'base64');
+  if (!raw.length) return null;
+  if (raw.length > 3_000_000) throw Object.assign(new Error('фото слишком большое'), { code: 413 });
+  let data;
+  try { data = await sharp(raw).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer(); }
+  catch { throw Object.assign(new Error('это не похоже на фото'), { code: 400 }); }
+  const id = crypto.randomBytes(9).toString('hex');
+  await store.blobPut(id, 'image/webp', data);
+  await store.kvSet(`media:${id}`, { day: 0, mime: 'image/webp' });
+  return id;
+}
+async function dropPhoto(id) { if (id) { await store.blobDel(id); await store.kvDel(`media:${id}`); } }
 
 // --- обои на телефон: картинка дня на размытом фоне, вертикально ---
 async function wallpaper(img) {
@@ -260,14 +275,16 @@ export const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/wish') {
-      const b = await readBody(req), text = clean(b.text, 300);
+      const b = await readBody(req, 4_500_000), text = clean(b.text, 300);
       if (!text) return json(res, 400, { error: 'напиши, чего хочется' });
       const cat = WISH_CATS[b.cat] ? b.cat : 'gift';
       if ((await wishes()).length >= 200) return json(res, 400, { error: 'список заполнен' });
       const id = crypto.randomBytes(4).toString('hex'), link = safeLink(b.link);
-      await store.kvSet(`wish:${id}`, { id, text, cat, link, status: 'new', at: Date.now() });
-      notify(`🛍 <b>Новая хотелка</b> (${esc(WISH_CATS[cat])}): ${esc(text)}${link ? '\n' + esc(link) : ''}`);
-      return json(res, 200, { ok: true, id });
+      const photoId = b.photo ? await saveWishPhoto(b.photo) : null;
+      const w = { id, text, cat, link, status: 'new', photoId, at: Date.now() };
+      await store.kvSet(`wish:${id}`, w);
+      notify(`🛍 <b>Новая хотелка</b> (${esc(WISH_CATS[cat])}): ${esc(text)}${photoId ? '\nс фото, оно видно в админке' : ''}${link ? '\n' + esc(link) : ''}`);
+      return json(res, 200, { ok: true, id, wish: wishOut(w) });
     }
     if (req.method === 'POST' && p === '/api/wish/done') {
       const b = await readBody(req);
@@ -275,13 +292,13 @@ export const server = http.createServer(async (req, res) => {
       const w = await store.kvGet(`wish:${b.id}`);
       if (!w) return json(res, 404, { error: 'такой хотелки нет' });
       const done = !!b.done;
-      await store.kvSet(`wish:${b.id}`, { ...w, status: done ? 'done' : 'new' });
+      await store.kvSet(`wish:${b.id}`, { ...w, status: done ? 'done' : 'new', doneAt: done ? Date.now() : null });
       if (done) notify(`✔️ Хотелка исполнена: <b>${esc(w.text)}</b>`);
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/wish/delete') {
       const b = await readBody(req);
-      if (/^[a-f0-9]{8}$/.test(String(b.id))) await store.kvDel(`wish:${b.id}`);
+      if (/^[a-f0-9]{8}$/.test(String(b.id))) { const w = await store.kvGet(`wish:${b.id}`); await dropPhoto(w?.photoId); await store.kvDel(`wish:${b.id}`); }
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/coupon') {
@@ -305,7 +322,7 @@ export const server = http.createServer(async (req, res) => {
         for (const [d, v] of await get('mood:')) moods.push({ day: d, date: dateOfDay(d), mood: moodById(v.id)?.label || v.id, e: moodById(v.id)?.e || '' });
         const surprises = (await get('surprise:')).map(([d, v]) => ({ day: d, date: dateOfDay(d), title: v.title, text: v.text, link: v.link || '', mime: v.mime || '', media: mediaUrl(v) })).sort((a, b) => a.day - b.day);
         const journey = countryOf(await getJourney());
-        return json(res, 200, { today, todayDate: dateOfDay(today), start: config.start, answers, moods, surprises, journey, wishes: await wishes(), wishCats: WISH_CATS,
+        return json(res, 200, { today, todayDate: dateOfDay(today), start: config.start, answers, moods, surprises, journey, wishes: (await wishes()).map(wishOut), wishCats: WISH_CATS,
           status: { store: store.kind, spentRub: await store.spent(), days: await store.days(), lastError, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) } });
       }
       if (req.method === 'POST' && p === '/api/admin/surprise') {
@@ -345,7 +362,7 @@ export const server = http.createServer(async (req, res) => {
     }
 
     // --- статические файлы ---
-    const rel = decodeURIComponent(p === '/' ? '/index.html' : p === '/admin' ? '/admin.html' : p);
+    const rel = decodeURIComponent(p === '/' ? '/index.html' : p === '/admin' ? '/admin.html' : p === '/diary' ? '/diary.html' : p);
     const file = path.normalize(path.join(PUBLIC, rel));
     if (!file.startsWith(PUBLIC + path.sep)) { res.writeHead(403); return res.end(); }
     try {
