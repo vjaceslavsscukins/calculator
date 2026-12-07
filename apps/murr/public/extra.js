@@ -115,7 +115,7 @@ function wishBox() {
     const sorted = [...T.wishes].sort((x, y) => (x.status === 'done') - (y.status === 'done'));
     list.replaceChildren(...sorted.map((w) => {
       const isDone = w.status === 'done';
-      const tick = h('button', { class: 'tick' + (isDone ? ' on' : ''), role: 'checkbox', 'aria-checked': String(isDone), 'aria-label': isDone ? 'Исполнено, снять отметку' : 'Отметить исполненным', on: { click: async () => {
+      const tick = h('button', { class: 'wtick' + (isDone ? ' on' : ''), role: 'checkbox', 'aria-checked': String(isDone), 'aria-label': isDone ? 'Исполнено, снять отметку' : 'Отметить исполненным', on: { click: async () => {
         const next = !isDone; const r = await post('/api/wish/done', { id: w.id, done: next });
         if (r.ok) { w.status = next ? 'done' : 'new'; draw(); if (next) window.dispatchEvent(new CustomEvent('murr:burst', { detail: { x: innerWidth / 2, y: innerHeight / 2 } })); }
       } } }, isDone ? '✓' : '');
