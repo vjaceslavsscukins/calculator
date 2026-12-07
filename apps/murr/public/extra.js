@@ -176,12 +176,42 @@ function footBox() {
 
 window.addEventListener('murr:today', (ev) => {
   T = ev.detail; root = $('extra'); if (!root) return;
-  const named = [['s-sur', surpriseBox()], ['s-q', questionBox()], ['s-mood', moodBox()], ['s-trip', journeyBox()], ['s-wish', wishBox()], ['s-diary', diaryBox()], ['s-care', careBox()], ['s-foot', footBox()]].filter(([, el]) => el);
-  for (const [id, el] of named) el.id = id;
-  const go = (id, label) => document.getElementById(id) ? h('button', { class: 'chip', type: 'button', on: { click: () => document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, label) : null;
-  const nav = h('nav', { class: 'quick', 'aria-label': 'Быстрый переход' }, h('div', { class: 'chips' }));
-  root.replaceChildren(nav, ...named.map(([, el]) => el));
-  nav.firstChild.append(...[go('s-q', 'Вопрос дня'), go('s-mood', 'Настроение'), go('s-trip', 'Страна'), go('s-wish', 'Хотелки'), go('s-diary', 'Мой дневник'), go('couponsBox', 'Купоны')].filter(Boolean));
+  const J = T.journey;
+  const cpBox = $('couponsBox');
+  const doneCount = () => T.wishes.filter((w) => w.status === 'done').length;
+  const tabs = [
+    { id: 'q', title: 'Вопрос дня', build: questionBox, sub: () => (T.question.answer ? 'ответ отправлен' : 'ждёт тебя') },
+    { id: 'mood', title: 'Настроение', build: moodBox, sub: () => 'как ты сегодня' },
+    { id: 'trip', title: 'Путешествие', build: journeyBox, sub: () => (J.chosen ? `${J.chosen.flag} ${J.chosen.name}` : 'выбрать страну') },
+    { id: 'wish', title: 'Мои хотелки', build: wishBox, sub: () => (T.wishes.length ? `записано ${T.wishes.length}, исполнено ${doneCount()}` : 'записать первую') },
+    { id: 'cp', title: 'Купоны', node: cpBox, show: () => (T.coupons || []).length > 0, sub: () => 'подарки от меня' },
+    { id: 'diary', title: 'Мой дневник', build: diaryBox, fresh: true, sub: () => 'всё, что ты выбрала' },
+    { id: 'care', title: 'Для тебя', build: careBox, sub: () => 'заботка и предсказание' },
+  ].filter((t) => !t.show || t.show());
+  for (const t of tabs) {
+    t.panel = h('div', { class: 'panel', id: 's-' + t.id, hidden: true });
+    if (t.node) { t.panel.append(t.node); } else { const el = t.build(); if (!el) { t.dead = true; continue; } t.panel.append(el); }
+  }
+  const live = tabs.filter((t) => !t.dead);
+  const tiles = live.map((t) => {
+    const sub = h('span', { class: 'sub' }, t.sub());
+    const btn = h('button', { class: 'tile', type: 'button', 'aria-pressed': 'false', on: { click: () => open(t.id, true) } }, h('span', { class: 'tt' }, t.title), sub);
+    t.btn = btn; t.subEl = sub; return btn;
+  });
+  const open = (id, scroll) => {
+    const cur = live.find((t) => t.id === id) || live[0]; if (!cur) return;
+    ls.set('murr-tab', cur.id);
+    for (const t of live) {
+      const on = t === cur;
+      t.panel.hidden = !on; t.btn.classList.toggle('on', on); t.btn.setAttribute('aria-pressed', String(on));
+      t.subEl.textContent = t.sub();
+    }
+    if (cur.fresh) { const el = cur.build(); if (el) cur.panel.replaceChildren(el); }
+    if (scroll) cur.panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const sur = surpriseBox(), foot = footBox();
+  root.replaceChildren(...[sur, h('nav', { class: 'hub', 'aria-label': 'Разделы' }, ...tiles), ...live.map((t) => t.panel), foot].filter(Boolean));
+  open(ls.get('murr-tab', 'q'), false);
   if (T.streak > 1) $('streak').textContent = `Ты заходишь ${T.streak} ${plural(T.streak, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥`;
   fetch('/api/visit', { method: 'POST' }).catch(() => {});
 });
