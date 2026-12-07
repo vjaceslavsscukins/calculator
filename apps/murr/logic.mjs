@@ -1,26 +1,24 @@
 // Чистые функции без обращений к диску и сети: удобно проверять тестами.
-import { COUNTRIES, QUESTIONS, CARE, PREDICTIONS, MOODS, STREAK_REWARDS } from './content2.mjs';
+import { COUNTRIES, TIMES, QUESTIONS, CARE, PREDICTIONS, MOODS, STREAK_REWARDS } from './content2.mjs';
 
-export const weekOf = (day) => Math.floor(day / 7);
-
-// Три страны на выбор для недели. chosen: { "0": "italy", "1": "japan" }.
-// Страны, уже выбранные в прошлые недели, не предлагаются, пока не кончится список.
-export function journeyOptions(week, chosen = {}) {
-  const used = new Set(Object.entries(chosen).filter(([w]) => Number(w) < week).map(([, id]) => id));
-  let pool = COUNTRIES.filter((c) => !used.has(c.id));
-  if (pool.length < 3) pool = COUNTRIES;
-  const start = (week * 3) % pool.length;
-  return [0, 1, 2].map((i) => pool[(start + i) % pool.length]);
+// Страна выбирается один раз на весь квартал: из списка или своя.
+// chosen: { id } для страны из списка или { custom: 'Название' } для своей.
+export function countryOf(chosen) {
+  if (!chosen) return null;
+  if (chosen.id) { const c = COUNTRIES.find((x) => x.id === chosen.id); return c ? { id: c.id, name: c.name, flag: c.flag, custom: false } : null; }
+  const name = clean(chosen.custom, 40);
+  return name ? { id: 'custom', name, flag: '🌍', custom: true } : null;
 }
 
-export function countryForWeek(week, chosen = {}) {
-  const id = chosen[week];
-  return COUNTRIES.find((c) => c.id === id) || journeyOptions(week, chosen)[0];
-}
-
-export function journeyScene(country, day) {
-  const place = country.places[day % country.places.length];
-  return `${place}. Они путешествуют вместе по стране: ${country.name}. Оба в лёгкой тёплой одежде, рядом друг с другом, очень нежные`;
+// Сцена картинки дня: в стране каждый день новое место и другое время суток.
+export function journeyScene(chosen, day) {
+  const country = countryOf(chosen);
+  if (!country) return null;
+  const time = TIMES[Math.floor(day / 5) % TIMES.length];
+  const style = 'Оба в лёгкой тёплой одежде, рядом друг с другом, очень нежные.';
+  if (country.custom) return `путешествуют вместе по стране: ${country.name}. Они в красивом узнаваемом месте этой страны (каждый раз новое, известная достопримечательность или характерный городской вид), ${time}. ${style}`;
+  const full = COUNTRIES.find((c) => c.id === country.id);
+  return `${full.places[day % full.places.length]}, ${time}. Они путешествуют вместе по стране: ${country.name}. ${style}`;
 }
 
 export const questionFor = (day, override) => override || QUESTIONS[day % QUESTIONS.length];

@@ -100,8 +100,7 @@ function render(o) {
     ...o.answers.map((a) => h('div', { class: 'item' }, h('small', {}, `${a.date}: ${a.q}`), h('div', {}, a.text)))));
   app.append(h('div', { class: 'box' }, h('h2', {}, 'Настроения'), o.moods.length ? null : h('div', {}, 'Пока пусто.'),
     ...o.moods.map((m) => h('div', { class: 'item' }, `${m.date}: ${m.e} ${m.mood}`))));
-  app.append(h('div', { class: 'box' }, h('h2', {}, 'Выбранные страны'), o.countries.length ? null : h('div', {}, 'Пока пусто.'),
-    ...o.countries.map((c) => h('div', { class: 'item' }, `Неделя ${c.week + 1}: ${c.id}`))));
+  app.append(h('div', { class: 'box' }, h('h2', {}, 'Страна на квартал'), h('div', {}, o.journey ? `${o.journey.flag} ${o.journey.name}${o.journey.custom ? ' (своя)' : ''}` : 'Пока не выбрала.')));
 }
 $('go').addEventListener('click', () => { TOKEN = $('tok').value.trim(); $('lerr').textContent = ''; load(); });
 $('tok').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });

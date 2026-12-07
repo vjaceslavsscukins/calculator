@@ -6,11 +6,11 @@ import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 import { NOTES, SCENES, SPECIAL, COUPONS } from './content.mjs';
-import { MOODS, COUNTRIES } from './content2.mjs';
+import { MOODS, COUNTRIES, PLAN_OPTIONS } from './content2.mjs';
 import { openStore } from './store.mjs';
 import { generateImage } from './generate.mjs';
 import { makeNotifier, esc } from './notify.mjs';
-import { weekOf, journeyOptions, countryForWeek, journeyScene, questionFor, careFor, predictionFor, moodById, moodReply, streakRewards, streakOf, clean } from './logic.mjs';
+import { countryOf, journeyScene, questionFor, careFor, predictionFor, moodById, moodReply, streakRewards, streakOf, clean } from './logic.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, 'public');
@@ -39,17 +39,12 @@ const store = await openStore({ databaseUrl: env.DATABASE_URL, dataDir: env.DATA
 const notify = makeNotifier(env);
 const REF = path.join(HERE, 'ref', 'cats.jpg');
 
-// --- выбор стран по неделям ---
-async function chosenMap() {
-  const m = {};
-  for (const [k, v] of await store.kvList('country:')) m[k.slice(8)] = v.id;
-  return m;
-}
+// --- страна на весь квартал ---
+const getJourney = () => store.kvGet('journey');
 async function sceneFor(day) {
   const sp = specialFor(day);
   if (sp) return sp.scene;
-  const chosen = await chosenMap();
-  return journeyScene(countryForWeek(weekOf(day), chosen), day);
+  return journeyScene(await getJourney(), day) || SCENES[day % SCENES.length]; // пока страну не выбрали, уютные домашние сцены
 }
 
 // --- генерация картинки дня: одна за раз, с паузой после ошибки и лимитами трат ---
@@ -108,9 +103,9 @@ async function wishes() { return (await store.kvList('wish:')).map(([, v]) => v)
 const mediaUrl = (s) => (s.mediaId ? `/api/media/${s.mediaId}` : null);
 
 async function todayPayload() {
-  const day = dayIndex(), week = weekOf(day);
-  const [chosen, ans, mood, qo, visits, used, wl] = await Promise.all([
-    chosenMap(), store.kvGet(`ans:${day}`), store.kvGet(`mood:${day}`), store.kvGet(`q:${day}`), visitDays(),
+  const day = dayIndex();
+  const [jr, ans, mood, qo, visits, used, wl] = await Promise.all([
+    getJourney(), store.kvGet(`ans:${day}`), store.kvGet(`mood:${day}`), store.kvGet(`q:${day}`), visitDays(),
     store.kvGet('coupons-used'), wishes(),
   ]);
   const ready = (await store.get(day)) !== null;
@@ -122,17 +117,14 @@ async function todayPayload() {
   }
   surprises.sort((a, b) => b.day - a.day);
   const streak = streakOf([...visits, day], day);
-  const options = journeyOptions(week, chosen);
   return {
     day, date: dateOfDay(day), daysLeft: daysLeft(), start: config.start, meet: config.meet,
     herName: config.herName, note: noteFor(day), special: !!specialFor(day),
     imageReady: ready, generating: inflight.has(day), coupons: COUPONS, allNotes: NOTES,
     couponsUsed: used?.list || [],
-    week, journey: {
-      week, weekStartDate: dateOfDay(week * 7), chosen: chosen[week] || null,
-      country: (({ id, name, flag }) => ({ id, name, flag }))(countryForWeek(week, chosen)),
-      options: options.map(({ id, name, flag }) => ({ id, name, flag })),
-      past: Object.entries(chosen).filter(([w]) => Number(w) < week).map(([w, id]) => { const c = COUNTRIES.find((x) => x.id === id); return { week: Number(w), id, flag: c?.flag || '', name: c?.name || id }; }),
+    journey: {
+      chosen: countryOf(jr), plan: jr?.plan || null, planOptions: PLAN_OPTIONS,
+      countries: COUNTRIES.map(({ id, name, flag, about }) => ({ id, name, flag, about })),
     },
     question: { text: questionFor(day, qo?.text), answer: ans?.text || null },
     mood: { options: MOODS.map(({ id, e, label }) => ({ id, e, label })), chosen: mood?.id || null, reply: mood ? moodReply(mood.id, day) : '' },
@@ -236,12 +228,22 @@ export const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, reply: moodReply(md.id, day) });
     }
     if (req.method === 'POST' && p === '/api/country') {
-      const b = await readBody(req), week = weekOf(dayIndex());
-      const opts = journeyOptions(week, await chosenMap());
-      const c = opts.find((x) => x.id === b.id);
+      const b = await readBody(req);
+      const next = b.id ? { id: String(b.id) } : { custom: clean(b.custom, 40) };
+      const c = countryOf(next);
       if (!c) return json(res, 400, { error: 'такой страны нет в списке' });
-      await store.kvSet(`country:${week}`, { id: c.id, at: Date.now() });
-      notify(`✈️ Она выбрала страну на ${week + 1}-ю неделю: <b>${esc(c.name)}</b> ${c.flag}`);
+      const prev = countryOf(await getJourney());
+      await store.kvSet('journey', { ...next, plan: prev && prev.id === c.id && prev.name === c.name ? (await getJourney()).plan || null : null, at: Date.now() });
+      notify(`✈️ Она выбрала страну на весь квартал: <b>${esc(c.name)}</b> ${c.flag}${c.custom ? '\n(своя страна, нет в моём списке)' : ''}`);
+      return json(res, 200, { ok: true, chosen: c });
+    }
+    if (req.method === 'POST' && p === '/api/plan') {
+      const b = await readBody(req), jr = await getJourney(), c = countryOf(jr), pick = PLAN_OPTIONS[Number(b.pick)];
+      if (!c || !pick) return json(res, 400, { error: 'сначала выбери страну' });
+      await store.kvSet('journey', { ...jr, plan: pick });
+      const id = crypto.randomBytes(4).toString('hex');
+      await store.kvSet(`wish:${id}`, { id, text: `${c.name}: ${pick}`, cat: 'us', link: '', status: 'new', at: Date.now() });
+      notify(`🧭 Страна ${esc(c.name)}. Что она хочет сделать там в первую очередь: <b>${esc(pick)}</b>`);
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/wish') {
@@ -279,8 +281,8 @@ export const server = http.createServer(async (req, res) => {
         for (const [d, v] of await get('ans:')) answers.push({ day: d, date: dateOfDay(d), q: questionFor(d, (await store.kvGet(`q:${d}`))?.text), text: v.text });
         for (const [d, v] of await get('mood:')) moods.push({ day: d, date: dateOfDay(d), mood: moodById(v.id)?.label || v.id, e: moodById(v.id)?.e || '' });
         const surprises = (await get('surprise:')).map(([d, v]) => ({ day: d, date: dateOfDay(d), title: v.title, text: v.text, link: v.link || '', mime: v.mime || '', media: mediaUrl(v) })).sort((a, b) => a.day - b.day);
-        const countries = (await store.kvList('country:')).map(([k, v]) => ({ week: Number(k.slice(8)), id: v.id }));
-        return json(res, 200, { today, todayDate: dateOfDay(today), start: config.start, answers, moods, surprises, countries, wishes: await wishes(), wishCats: WISH_CATS,
+        const journey = countryOf(await getJourney());
+        return json(res, 200, { today, todayDate: dateOfDay(today), start: config.start, answers, moods, surprises, journey, wishes: await wishes(), wishCats: WISH_CATS,
           status: { store: store.kind, spentRub: await store.spent(), days: await store.days(), lastError, telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) } });
       }
       if (req.method === 'POST' && p === '/api/admin/surprise') {

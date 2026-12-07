@@ -1,33 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { journeyOptions, countryForWeek, journeyScene, streakOf, weekOf, moodReply, clean } from '../logic.mjs';
+import { countryOf, journeyScene, streakOf, moodReply, clean } from '../logic.mjs';
 import { COUNTRIES, MOODS, QUESTIONS, CARE, PREDICTIONS, STREAK_REWARDS } from '../content2.mjs';
 import { NOTES } from '../content.mjs';
 import { makeNotifier, esc } from '../notify.mjs';
 
-test('неделя считается по семь дней', () => { assert.equal(weekOf(0), 0); assert.equal(weekOf(6), 0); assert.equal(weekOf(7), 1); assert.equal(weekOf(106), 15); });
-
-test('три разные страны на выбор, прошлые выборы не повторяются', () => {
-  const chosen = {};
-  for (let w = 0; w < 4; w++) {
-    const o = journeyOptions(w, chosen);
-    assert.equal(o.length, 3); assert.equal(new Set(o.map((c) => c.id)).size, 3);
-    for (const [pw, id] of Object.entries(chosen)) if (Number(pw) < w) assert.ok(!o.some((c) => c.id === id), 'страна из прошлой недели не предлагается');
-    chosen[w] = o[1].id;
+test('страна из списка и своя распознаются, пустое отбрасывается', () => {
+  assert.equal(countryOf(null), null);
+  assert.equal(countryOf({ id: 'italy' }).name, 'Италия');
+  assert.equal(countryOf({ id: 'нет такой' }), null);
+  assert.equal(countryOf({ custom: '  Мексика  ' }).name, 'Мексика');
+  assert.equal(countryOf({ custom: '   ' }), null);
+});
+test('сцена путешествия: без страны пусто, со страной есть название и разные места', () => {
+  assert.equal(journeyScene(null, 3), null);
+  const seen = new Set();
+  for (const c of COUNTRIES) {
+    assert.ok(c.places.length >= 5); assert.equal(c.about.length, 3);
+    for (let d = 0; d < 107; d++) { const s = journeyScene({ id: c.id }, d); assert.ok(s.includes(c.name)); if (c.id === 'italy') seen.add(s); }
   }
-});
-test('если страну не выбрали, берётся первая из предложенных; выбранная имеет приоритет', () => {
-  assert.equal(countryForWeek(2, {}).id, journeyOptions(2, {})[0].id);
-  assert.equal(countryForWeek(2, { 2: 'japan' }).id, 'japan');
-});
-test('в сцене путешествия есть страна, место и нет текста на картинке', () => {
-  for (const c of COUNTRIES) for (let d = 0; d < 7; d++) { const s = journeyScene(c, d); assert.ok(s.includes(c.name)); assert.ok(c.places.length >= 5); }
-});
-test('серия заходов подряд', () => {
-  assert.equal(streakOf([], 5), 0); assert.equal(streakOf([5, 4, 3], 5), 3); assert.equal(streakOf([5, 3, 2], 5), 1);
+  assert.ok(seen.size >= 20, 'за квартал не меньше 20 разных сцен');
+  assert.match(journeyScene({ custom: 'Мексика' }, 5), /Мексика/);
 });
 test('ответ на настроение есть для каждого', () => { for (const m of MOODS) for (let d = 0; d < 5; d++) assert.ok(moodReply(m.id, d).length > 10); });
 test('clean сжимает пробелы и режет длину', () => { assert.equal(clean('  а   б \n в '), 'а б в'); assert.equal(clean('x'.repeat(50), 10).length, 10); });
+test('серия заходов подряд', () => {
+  assert.equal(streakOf([], 5), 0); assert.equal(streakOf([5, 4, 3], 5), 3); assert.equal(streakOf([5, 3, 2], 5), 1);
+});
 
 test('тексты не содержат длинных тире, ими обычно выдают машинный стиль', () => {
   const all = [...NOTES, ...QUESTIONS, ...CARE, ...PREDICTIONS, ...MOODS.flatMap((m) => m.replies), ...STREAK_REWARDS.map((r) => r.text)];

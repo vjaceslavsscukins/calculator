@@ -40,3 +40,12 @@ textarea.field{min-height:84px;resize:vertical}
 .rw b{font:700 24px/1.1 Caveat,cursive;display:block}
 .saved{color:var(--soft);font-size:14px;margin:8px 0 0}
 details.past summary{cursor:pointer;color:var(--soft);margin-top:12px}
+.cards{display:grid;gap:8px}
+.card{border:1px solid var(--line);border-radius:16px;padding:0 14px}
+.card[open]{border-color:var(--amber);background:rgba(255,178,94,.06)}
+.card summary{cursor:pointer;padding:12px 0;font-weight:800;list-style:none;display:flex;gap:10px;align-items:center}
+.card summary::-webkit-details-marker{display:none}
+.card .fl{font-size:26px}
+.card ul{margin:0 0 12px;padding-left:18px;color:var(--soft)}
+.card ul li{margin:4px 0}
+.card .btn{margin-bottom:14px}

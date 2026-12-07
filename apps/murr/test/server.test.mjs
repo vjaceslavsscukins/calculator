@@ -30,7 +30,7 @@ test('today отдаёт все разделы', async () => {
   const { status, body: t } = await j('/api/today');
   assert.equal(status, 200);
   for (const k of ['day', 'daysLeft', 'note', 'journey', 'question', 'mood', 'wishes', 'care', 'prediction', 'streak', 'rewards']) assert.ok(k in t, k);
-  assert.equal(t.journey.options.length, 3);
+  assert.equal(t.journey.countries.length, 12); assert.equal(t.journey.chosen, null);
 });
 
 test('ответ, настроение, страна, хотелка, купон сохраняются', async () => {
@@ -38,9 +38,11 @@ test('ответ, настроение, страна, хотелка, купон
   assert.equal((await j('/api/answer', { text: '   ' })).status, 400);
   assert.equal((await j('/api/mood', { id: 'sad' })).body.ok, true);
   assert.equal((await j('/api/mood', { id: 'нет' })).status, 400);
-  const t0 = (await j('/api/today')).body;
-  assert.equal((await j('/api/country', { id: t0.journey.options[1].id })).body.ok, true);
+  assert.equal((await j('/api/plan', { pick: 0 })).status, 400, 'пока страна не выбрана, план не принимается');
   assert.equal((await j('/api/country', { id: 'atlantis' })).status, 400);
+  assert.equal((await j('/api/country', { custom: '   ' })).status, 400);
+  assert.equal((await j('/api/country', { id: 'italy' })).body.ok, true);
+  assert.equal((await j('/api/plan', { pick: 1 })).body.ok, true);
   const w = await j('/api/wish', { text: 'Тёплый плед', cat: 'gift', link: 'javascript:alert(1)' });
   assert.equal(w.body.ok, true);
   assert.equal((await j('/api/coupon', { i: 0, used: true })).body.ok, true);
@@ -48,8 +50,10 @@ test('ответ, настроение, страна, хотелка, купон
   const t = (await j('/api/today')).body;
   assert.equal(t.question.answer, 'Хочу чай');
   assert.equal(t.mood.chosen, 'sad');
-  assert.equal(t.journey.chosen, t0.journey.options[1].id);
-  assert.equal(t.wishes[0].text, 'Тёплый плед'); assert.equal(t.wishes[0].link, '', 'опасная ссылка отброшена');
+  assert.equal(t.journey.chosen.name, 'Италия'); assert.equal(t.journey.plan, t.journey.planOptions[1]);
+  const own = t.wishes.find((w) => w.text === 'Тёплый плед'); assert.equal(own.link, '', 'опасная ссылка отброшена');
+  assert.ok(t.wishes.some((w) => w.cat === 'us' && w.text.startsWith('Италия')), 'план попал в хотелки');
+  assert.equal((await j('/api/country', { custom: 'Мексика' })).body.chosen.custom, true);
   assert.deepEqual(t.couponsUsed, [0]);
 });
 
@@ -57,7 +61,7 @@ test('раздел для вас закрыт без токена', async () => 
   assert.equal((await j('/api/admin/overview')).status, 401);
   assert.equal((await j('/api/admin/overview', null, { 'x-admin-token': 'wrong-token' })).status, 401);
   const o = await j('/api/admin/overview', null, ADMIN); assert.equal(o.status, 200);
-  assert.equal(o.body.answers[0].text, 'Хочу чай'); assert.equal(o.body.wishes.length, 1);
+  assert.equal(o.body.answers[0].text, 'Хочу чай'); assert.equal(o.body.wishes.length, 2);
 });
 
 test('сюрприз с фото виден ей только в свой день, статус хотелки меняется', async () => {

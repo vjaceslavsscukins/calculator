@@ -62,23 +62,29 @@ function moodBox() {
 }
 
 function journeyBox() {
-  const J = T.journey, from = new Date(J.weekStartDate + 'T00:00');
-  const b = box('Наше путешествие', `неделя ${J.week + 1}`);
-  const body = h('div');
-  const pick = async (id) => { const r = await post('/api/country', { id }); if (r.ok) { J.chosen = id; J.country = J.options.find((o) => o.id === id) || J.country; draw(false); } };
+  const J = T.journey, b = box('Наше путешествие', 'на весь квартал'), body = h('div');
+  const choose = async (payload) => { const r = await post('/api/country', payload); if (r.ok) { J.chosen = r.chosen; J.plan = null; draw(false); } };
   const draw = (choosing) => {
     body.replaceChildren();
     if (J.chosen && !choosing) {
-      body.append(h('p', { class: 'note hand', style: 'min-height:0;margin:8px 0' }, `${J.country.flag} ${J.country.name}`),
-        h('p', { class: 'lead' }, 'Эту неделю котики путешествуют здесь, и картинки дня тоже оттуда. Следующую страну выберешь в понедельник.'),
-        h('div', { class: 'row' }, h('button', { class: 'btn ghost', on: { click: () => draw(true) } }, 'Выбрать другую')));
-    } else {
-      body.append(h('p', { class: 'lead' }, 'Куда отправимся на этой неделе? Выбери, и котики поедут туда вместе.'),
-        h('div', { class: 'flags' }, J.options.map((o) => h('button', { class: 'flag' + (o.id === J.chosen ? ' on' : ''), on: { click: () => pick(o.id) } }, h('b', {}, o.flag), o.name))));
+      body.append(h('p', { class: 'note hand', style: 'min-height:0;margin:8px 0' }, `${J.chosen.flag} ${J.chosen.name}`),
+        h('p', { class: 'lead' }, 'Весь квартал котики путешествуют здесь, и картинки дня теперь оттуда. Каждый день новое место.'),
+        h('h3', {}, 'Что сделаем там в первую очередь?'),
+        h('div', { class: 'chips' }, J.planOptions.map((t, i) => h('button', { class: 'chip' + (J.plan === t ? ' on' : ''), on: { click: async () => { const r = await post('/api/plan', { pick: i }); if (r.ok) { J.plan = t; draw(false); } } } }, t))),
+        J.plan ? h('p', { class: 'saved' }, 'Записал в твои хотелки, я прочитаю ♥') : null,
+        h('div', { class: 'row' }, h('button', { class: 'btn ghost', on: { click: () => draw(true) } }, 'Выбрать другую страну')));
+      return;
     }
+    const other = h('input', { class: 'field', maxlength: 40, placeholder: 'Название страны' });
+    body.append(h('p', { class: 'lead' }, 'Куда отправимся до нашей встречи? Выбери страну из списка или впиши любую свою.'),
+      h('div', { class: 'cards' }, J.countries.map((c) => h('details', { class: 'card' }, h('summary', {}, h('span', { class: 'fl' }, c.flag), c.name),
+        h('ul', {}, c.about.map((l) => h('li', {}, l))),
+        h('button', { class: 'btn', on: { click: () => choose({ id: c.id }) } }, 'Поехали сюда')))),
+      h('div', { class: 'given' }, h('h3', {}, 'Другая страна'), other,
+        h('div', { class: 'row' }, h('button', { class: 'btn', on: { click: () => { if (other.value.trim()) choose({ custom: other.value }); } } }, 'Поедем сюда'))));
+    if (J.chosen) body.append(h('div', { class: 'row' }, h('button', { class: 'btn ghost', on: { click: () => draw(false) } }, 'Оставить как было')));
   };
   draw(false); b.append(body);
-  if (J.past.length) b.append(h('p', { class: 'saved' }, 'Уже побывали: ' + J.past.map((p) => `${p.flag} ${p.name}`).join(', ')));
   return b;
 }
 
