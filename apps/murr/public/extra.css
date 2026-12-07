@@ -22,14 +22,15 @@ textarea.field{min-height:84px;resize:vertical}
 .flag b{display:block;font-size:34px;line-height:1.1}
 .flag.on{border-color:var(--amber);background:rgba(255,178,94,.12)}
 .wl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
-.wl li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;border:1px solid var(--line)}
+.wl li{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;border:1px solid var(--line)}
+.wl li.fulfilled{opacity:.7;border-color:rgba(255,178,94,.4)}
+.wl li.fulfilled .wt{text-decoration:line-through;text-decoration-color:var(--amber)}
 .wl .t{flex:1}
 .wl .k{font-size:13px;color:var(--soft)}
-.wl .st{font-size:13px;white-space:nowrap}
-.wl .st.done{color:var(--amber)}
-.wl .st.soon{color:var(--pink)}
-.wl button{background:none;border:0;color:var(--soft);font-size:20px;line-height:1;min-width:34px;min-height:34px}
-.wl a{color:var(--amber)}
+.wl a{color:var(--amber);margin-right:12px}
+.wl .rm{background:none;border:0;color:var(--soft);font-size:13px;padding:6px 0;text-decoration:underline}
+.tick{flex:none;width:32px;height:32px;border-radius:8px;border:2px solid var(--amber);background:transparent;color:#1b110e;font:800 22px/1 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:0}
+.tick.on{background:var(--amber)}
 .two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .clock{display:flex;gap:12px;justify-content:space-between}
 .clock div{flex:1;text-align:center;padding:10px;border-radius:14px;border:1px solid var(--line)}
@@ -54,3 +55,6 @@ details.past summary{cursor:pointer;color:var(--soft);margin-top:12px}
 .card.open{border-color:var(--amber);background:rgba(255,178,94,.06);margin-top:8px}
 .cardhd{display:flex;gap:10px;align-items:center;padding:12px 0 4px;font-weight:800}
 .why{margin:0 0 6px;color:var(--amber);font-size:14px}
+.moods{display:flex;flex-wrap:wrap;gap:6px;font-size:26px;line-height:1}
+.given .k{font-size:14px;color:var(--soft);margin-top:4px}
+.given small{display:block;color:var(--soft)}

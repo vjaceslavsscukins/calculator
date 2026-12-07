@@ -116,6 +116,10 @@ async function todayPayload() {
     surprises.push({ day: d, date: dateOfDay(d), title: v.title, text: v.text, link: v.link || '', mime: v.mime || '', media: mediaUrl(v) });
   }
   surprises.sort((a, b) => b.day - a.day);
+  const dnum = (k) => Number(k.split(':')[1]);
+  const overrides = new Map((await store.kvList('q:')).map(([k, v]) => [dnum(k), v.text]));
+  const answers = (await store.kvList('ans:')).map(([k, v]) => ({ day: dnum(k), date: dateOfDay(dnum(k)), q: questionFor(dnum(k), overrides.get(dnum(k))), text: v.text })).sort((x, y) => y.day - x.day);
+  const moods = (await store.kvList('mood:')).map(([k, v]) => ({ day: dnum(k), date: dateOfDay(dnum(k)), e: moodById(v.id)?.e || '', label: moodById(v.id)?.label || '' })).sort((x, y) => y.day - x.day);
   const streak = streakOf([...visits, day], day);
   return {
     day, date: dateOfDay(day), daysLeft: daysLeft(), start: config.start, meet: config.meet,
@@ -129,7 +133,7 @@ async function todayPayload() {
     },
     question: { text: questionFor(day, qo?.text), answer: ans?.text || null },
     mood: { options: MOODS.map(({ id, e, label }) => ({ id, e, label })), chosen: mood?.id || null, reply: mood ? moodReply(mood.id, day) : '' },
-    surprises, wishes: wl.map(({ id, text, cat, link, status }) => ({ id, text, cat, link, status })), wishCats: WISH_CATS,
+    diary: { answers, moods }, surprises, wishes: wl.map(({ id, text, cat, link, status }) => ({ id, text, cat, link, status })), wishCats: WISH_CATS,
     care: careFor(day), prediction: predictionFor(day),
     streak, rewards: streakRewards(streak), clocks: config.clocks,
   };
@@ -264,6 +268,16 @@ export const server = http.createServer(async (req, res) => {
       await store.kvSet(`wish:${id}`, { id, text, cat, link, status: 'new', at: Date.now() });
       notify(`🛍 <b>Новая хотелка</b> (${esc(WISH_CATS[cat])}): ${esc(text)}${link ? '\n' + esc(link) : ''}`);
       return json(res, 200, { ok: true, id });
+    }
+    if (req.method === 'POST' && p === '/api/wish/done') {
+      const b = await readBody(req);
+      if (!/^[a-f0-9]{8}$/.test(String(b.id))) return json(res, 400, { error: 'не получилось' });
+      const w = await store.kvGet(`wish:${b.id}`);
+      if (!w) return json(res, 404, { error: 'такой хотелки нет' });
+      const done = !!b.done;
+      await store.kvSet(`wish:${b.id}`, { ...w, status: done ? 'done' : 'new' });
+      if (done) notify(`✔️ Хотелка исполнена: <b>${esc(w.text)}</b>`);
+      return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && p === '/api/wish/delete') {
       const b = await readBody(req);

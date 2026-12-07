@@ -49,6 +49,7 @@ test('ответ, настроение, страна, хотелка, купон
   assert.equal((await j('/api/coupon', { i: 99, used: true })).status, 400);
   const t = (await j('/api/today')).body;
   assert.equal(t.question.answer, 'Хочу чай');
+  assert.equal(t.diary.answers[0].text, 'Хочу чай'); assert.equal(t.diary.moods[0].label, 'Грустно');
   assert.equal(t.mood.chosen, 'sad');
   assert.equal(t.journey.chosen.name, 'Италия'); assert.equal(t.journey.plan, t.journey.planOptions[1]);
   const own = t.wishes.find((w) => w.text === 'Тёплый плед'); assert.equal(own.link, '', 'опасная ссылка отброшена');
@@ -62,6 +63,16 @@ test('подбор страны отдаёт варианты и просит х
   const r = await j('/api/suggest', { tags: ['sea', 'warm'], text: 'и вкусная паста' });
   assert.equal(r.body.list.length, 3); assert.ok(r.body.list[0].why.length);
   assert.ok((await j('/api/today')).body.journey.quiz.length >= 4);
+});
+
+test('она сама отмечает хотелку исполненной и снимает отметку', async () => {
+  const w = (await j('/api/today')).body.wishes.find((x) => x.text === 'Тёплый плед');
+  assert.equal((await j('/api/wish/done', { id: 'zzzzzzzz', done: true })).status, 400);
+  assert.equal((await j('/api/wish/done', { id: 'abcdef12', done: true })).status, 404);
+  assert.equal((await j('/api/wish/done', { id: w.id, done: true })).body.ok, true);
+  assert.equal((await j('/api/today')).body.wishes.find((x) => x.id === w.id).status, 'done');
+  assert.equal((await j('/api/wish/done', { id: w.id, done: false })).body.ok, true);
+  assert.equal((await j('/api/today')).body.wishes.find((x) => x.id === w.id).status, 'new');
 });
 
 test('раздел для вас закрыт без токена', async () => {

@@ -103,17 +103,29 @@ function journeyBox() {
 }
 
 function wishBox() {
-  const b = box('Мои хотелки', 'я всё вижу'), list = h('ul', { class: 'wl' });
+  const b = box('Мои хотелки', 'я всё вижу'), list = h('ul', { class: 'wl' }), hint = b.querySelector('.hd span');
   const text = h('input', { class: 'field', maxlength: 300, placeholder: 'Чего хочется?' });
   const link = h('input', { class: 'field', maxlength: 500, placeholder: 'Ссылка, если есть', style: 'margin-top:8px' });
   const cat = h('div', { class: 'chips' });
   let cur = 'gift';
   const drawCats = () => cat.replaceChildren(...Object.entries(T.wishCats).map(([id, name]) => h('button', { class: 'chip' + (id === cur ? ' on' : ''), type: 'button', on: { click: () => { cur = id; drawCats(); } } }, name)));
-  const ST = { new: '', soon: 'скоро ♥', done: 'исполнено ✔' };
-  const draw = () => list.replaceChildren(...T.wishes.map((w) => h('li', {}, h('div', { class: 't' },
-    h('div', {}, w.text), h('div', { class: 'k' }, T.wishCats[w.cat] || ''), w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer' }, 'ссылка') : null),
-    h('span', { class: 'st ' + w.status }, ST[w.status] || ''),
-    h('button', { 'aria-label': 'Убрать', on: { click: async () => { await post('/api/wish/delete', { id: w.id }); T.wishes = T.wishes.filter((x) => x.id !== w.id); draw(); } } }, '×'))));
+  const draw = () => {
+    const done = T.wishes.filter((w) => w.status === 'done').length;
+    hint.textContent = T.wishes.length ? `исполнено ${done} из ${T.wishes.length}` : 'я всё вижу';
+    const sorted = [...T.wishes].sort((x, y) => (x.status === 'done') - (y.status === 'done'));
+    list.replaceChildren(...sorted.map((w) => {
+      const isDone = w.status === 'done';
+      const tick = h('button', { class: 'tick' + (isDone ? ' on' : ''), role: 'checkbox', 'aria-checked': String(isDone), 'aria-label': isDone ? 'Исполнено, снять отметку' : 'Отметить исполненным', on: { click: async () => {
+        const next = !isDone; const r = await post('/api/wish/done', { id: w.id, done: next });
+        if (r.ok) { w.status = next ? 'done' : 'new'; draw(); if (next) window.dispatchEvent(new CustomEvent('murr:burst', { detail: { x: innerWidth / 2, y: innerHeight / 2 } })); }
+      } } }, isDone ? '✓' : '');
+      return h('li', { class: isDone ? 'fulfilled' : '' },
+        h('div', { class: 't' }, h('div', { class: 'wt' }, w.text), h('div', { class: 'k' }, [T.wishCats[w.cat] || '', w.status === 'soon' ? 'скоро ♥' : '', isDone ? 'исполнено ♥' : ''].filter(Boolean).join(' · ')),
+          w.link ? h('a', { href: w.link, target: '_blank', rel: 'noopener noreferrer' }, 'ссылка') : null,
+          h('button', { class: 'rm', on: { click: async () => { await post('/api/wish/delete', { id: w.id }); T.wishes = T.wishes.filter((x) => x.id !== w.id); draw(); } } }, 'убрать')),
+        tick);
+    }));
+  };
   const add = h('button', { class: 'btn', on: { click: async () => {
     if (!text.value.trim()) return; add.disabled = true;
     const r = await post('/api/wish', { text: text.value, cat: cur, link: link.value }); add.disabled = false;
@@ -121,6 +133,21 @@ function wishBox() {
   } } }, 'Добавить в список');
   drawCats(); draw();
   b.append(text, cat, link, h('div', { class: 'row' }, add), list);
+  return b;
+}
+
+function diaryBox() {
+  const b = box('Мой дневник', 'всё, что ты выбрала'), D = T.diary, J = T.journey;
+  const rows = [];
+  rows.push(h('div', { class: 'given' }, h('h3', {}, 'Страна на квартал'),
+    J.chosen ? [`${J.chosen.flag} ${J.chosen.name}`, J.plan ? h('div', { class: 'k' }, 'Первым делом там: ' + J.plan) : null] : 'Пока не выбрана, выбери в разделе «Наше путешествие».'));
+  const done = T.wishes.filter((w) => w.status === 'done').length;
+  rows.push(h('div', { class: 'given' }, h('h3', {}, 'Хотелки'), T.wishes.length ? `Записано ${T.wishes.length}, исполнено ${done}.` : 'Пока пусто.'));
+  rows.push(h('div', { class: 'given' }, h('h3', {}, 'Настроение по дням'),
+    D.moods.length ? h('div', { class: 'moods' }, D.moods.slice(0, 30).map((m) => h('span', { title: `${m.date}: ${m.label}` }, m.e))) : 'Пока ничего не отмечено.'));
+  rows.push(h('details', { class: 'past' }, h('summary', {}, `Мои ответы на вопросы дня (${D.answers.length})`),
+    h('div', {}, D.answers.map((a) => h('div', { class: 'given' }, h('small', {}, `${a.date}: ${a.q}`), h('div', {}, a.text))))));
+  b.append(...rows);
   return b;
 }
 
@@ -149,7 +176,7 @@ function footBox() {
 
 window.addEventListener('murr:today', (ev) => {
   T = ev.detail; root = $('extra'); if (!root) return;
-  const parts = [surpriseBox(), questionBox(), moodBox(), journeyBox(), wishBox(), careBox(), footBox()].filter(Boolean);
+  const parts = [surpriseBox(), questionBox(), moodBox(), journeyBox(), wishBox(), diaryBox(), careBox(), footBox()].filter(Boolean);
   root.replaceChildren(...parts);
   if (T.streak > 1) $('streak').textContent = `Ты заходишь ${T.streak} ${plural(T.streak, ['день', 'дня', 'дней'])} подряд, котик в восторге ♥`;
   fetch('/api/visit', { method: 'POST' }).catch(() => {});
