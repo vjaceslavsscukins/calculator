@@ -31,11 +31,16 @@ export function streakRewards(streak) {
   return STREAK_REWARDS.map((r) => ({ ...r, open: streak >= r.days }));
 }
 
-// Серия подряд: сколько дней подряд (до сегодняшнего включительно) есть заходы.
+// Серия заходов: считаем дни, в которые она заходила, подряд до сегодняшнего включительно.
+// Один пропущенный день серию не обрывает (прощаем), два пропущенных подряд обрывают.
 export function streakOf(daysSeen, today) {
   const seen = new Set(daysSeen);
-  let n = 0;
-  while (seen.has(today - n)) n++;
+  let n = 0, d = today;
+  while (d >= 0) {
+    if (seen.has(d)) { n++; d--; }
+    else if (n > 0 && seen.has(d - 1)) d--; // один пропуск между заходами
+    else break;
+  }
   return n;
 }
 

@@ -25,7 +25,11 @@ test('сцена путешествия: без страны пусто, со с
 test('ответ на настроение есть для каждого', () => { for (const m of MOODS) for (let d = 0; d < 5; d++) assert.ok(moodReply(m.id, d).length > 10); });
 test('clean сжимает пробелы и режет длину', () => { assert.equal(clean('  а   б \n в '), 'а б в'); assert.equal(clean('x'.repeat(50), 10).length, 10); });
 test('серия заходов подряд', () => {
-  assert.equal(streakOf([], 5), 0); assert.equal(streakOf([5, 4, 3], 5), 3); assert.equal(streakOf([5, 3, 2], 5), 1);
+  assert.equal(streakOf([], 5), 0); assert.equal(streakOf([5, 4, 3], 5), 3);
+  assert.equal(streakOf([5, 3, 2], 5), 3, 'один пропуск прощается');
+  assert.equal(streakOf([5, 2, 1], 5), 1, 'два пропуска подряд обрывают серию');
+  assert.equal(streakOf([5, 3, 1], 5), 3, 'пропуски через раз не обрывают');
+  assert.equal(streakOf([4, 3], 5), 0, 'сегодняшний день сам в список добавляет вызывающий код');
 });
 
 test('тексты не содержат длинных тире, ими обычно выдают машинный стиль', () => {

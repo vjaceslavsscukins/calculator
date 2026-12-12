@@ -175,7 +175,7 @@ function careBox() {
   const b = box('Для тебя сегодня'), two = h('div', { class: 'two' });
   two.append(h('div', { class: 'given' }, h('h3', {}, 'Заботка дня'), T.care), h('div', { class: 'given' }, h('h3', {}, 'Предсказание котика'), T.prediction));
   b.append(two);
-  const rw = h('div', { class: 'rw' }, T.rewards.map((r) => h('div', { class: r.open ? 'on' : '' }, h('b', {}, r.open ? r.title : `Награда за ${r.days} ${plural(r.days, ['день', 'дня', 'дней'])} подряд`), r.open ? r.text : `Заходи каждый день, осталось ${Math.max(0, r.days - T.streak)}.`)));
+  const rw = h('div', { class: 'rw' }, T.rewards.map((r) => h('div', { class: r.open ? 'on' : '' }, h('b', {}, r.open ? r.title : `Награда за ${r.days} ${plural(r.days, ['день', 'дня', 'дней'])} подряд`), r.open ? r.text : `Заходи почти каждый день, один пропуск не страшно. Осталось ${Math.max(0, r.days - T.streak)}.`)));
   b.append(h('h3', { style: 'margin-top:14px' }, 'Награды за заходы'), rw);
   return b;
 }
