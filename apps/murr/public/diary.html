@@ -11,6 +11,7 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/extra.css">
+<link rel="stylesheet" href="/fx.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
@@ -128,5 +129,6 @@ fetch('/api/today').then((r) => r.json()).then((d) => {
 }).catch(() => { app.replaceChildren(h('p', { class: 'empty' }, 'Не получилось загрузиться. Проверь интернет и обнови страницу.')); });
 })();
 </script>
+<script src="/fx.js"></script>
 </body>
 </html>

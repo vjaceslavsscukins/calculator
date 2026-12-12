@@ -1,0 +1,143 @@
+/* Оживление страницы: цвета разделов, появление при прокрутке, плавающие сердечки.
+   Подключается после extra.css, ничего не прячет и не убирает. */
+:root{--tone:#ffb25e;--tone2:#ff8fab}
+body{position:relative}
+body::before{content:"";position:fixed;inset:-20vmax;z-index:-2;pointer-events:none;
+  background:radial-gradient(38vmax 34vmax at 12% 18%,rgba(255,143,171,.16),transparent 70%),
+             radial-gradient(42vmax 36vmax at 88% 38%,rgba(255,178,94,.16),transparent 70%),
+             radial-gradient(40vmax 34vmax at 30% 86%,rgba(182,156,255,.12),transparent 70%);
+  animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(-3vmax,2vmax,0) scale(1.08)}}
+
+/* плавающие сердечки и искорки */
+.amb{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.amb i{position:absolute;bottom:-40px;font-style:normal;line-height:1;color:var(--c,#f4a3b6);opacity:0;
+  animation:rise var(--d,18s) linear var(--w,0s) infinite}
+@keyframes rise{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}8%{opacity:var(--o,.35)}50%{transform:translate3d(var(--s,20px),-55vh,0) rotate(18deg)}92%{opacity:var(--o,.35)}100%{transform:translate3d(calc(var(--s,20px) * -1),-112vh,0) rotate(-12deg);opacity:0}}
+
+/* герой: медленное «дыхание» фото и сияние */
+body .hero{animation:glow 5s ease-in-out infinite}
+body .hero img{animation:breathe 18s ease-in-out infinite alternate;transform-origin:50% 30%}
+@keyframes breathe{from{transform:scale(1)}to{transform:scale(1.07)}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 6px rgba(255,178,94,.05),0 18px 50px rgba(255,150,60,.14)}50%{box-shadow:0 0 0 10px rgba(255,178,94,.09),0 22px 64px rgba(255,120,150,.26)}}
+body .hero figcaption{text-shadow:0 1px 8px rgba(0,0,0,.6)}
+
+/* число дней: переливается и пульсирует */
+body .big b{background:linear-gradient(100deg,#ffd08a 0%,#ffb25e 35%,#ff8fab 55%,#ffb25e 75%,#ffd08a 100%);background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;text-shadow:none;
+  filter:drop-shadow(0 0 22px rgba(255,150,80,.4));animation:shine 7s linear infinite,pulse 3.2s ease-in-out infinite}
+@keyframes shine{to{background-position:-220% 0}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+body .big span{animation:bob 3.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+body .count h1{animation:fadeup .9s both}
+body .count .mood{animation:fadeup 1s .25s both}
+@keyframes fadeup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+body .end{display:block;animation:heart 2.2s ease-in-out infinite;transform-origin:center}
+@keyframes heart{0%,100%{transform:scale(1)}14%{transform:scale(1.1)}28%{transform:scale(1)}42%{transform:scale(1.07)}}
+
+/* карточки: у каждого раздела свой цвет, заметно светлее фона */
+body{background:radial-gradient(60vmax 50vmax at 85% 8%,rgba(255,168,80,.2),transparent 70%),#120a08}
+body .box{position:relative;margin-top:22px;border:1.5px solid color-mix(in srgb,var(--tone) 55%,transparent);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 30%,#2b1c17) 0%,#2b1c17 62%);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--tone) 12%,transparent),0 14px 36px rgba(0,0,0,.55),0 0 34px color-mix(in srgb,var(--tone) 14%,transparent),inset 0 1px 0 rgba(255,255,255,.1);overflow:hidden}
+body .box::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(var(--tone),var(--tone2))}
+body .box::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--tone) 34%,transparent),transparent 70%);pointer-events:none;animation:orb 7s ease-in-out infinite alternate}
+@keyframes orb{from{transform:scale(1);opacity:.7}to{transform:scale(1.35);opacity:1}}
+body .box .hd{align-items:center;gap:10px}
+body .box .hd h2{display:flex;align-items:center;gap:10px;background:none;color:var(--ink);-webkit-text-fill-color:currentColor;text-shadow:0 0 18px color-mix(in srgb,var(--tone) 55%,transparent)}
+.ico{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:18px/1 system-ui,'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif;background:linear-gradient(135deg,var(--tone),var(--tone2));box-shadow:0 0 14px color-mix(in srgb,var(--tone) 60%,transparent);animation:bob 3.6s ease-in-out infinite}
+body .box .hd span:not(.ico){color:color-mix(in srgb,var(--tone) 55%,var(--soft))}
+body .box .given,body .box .wl li,body .box .card,body .box .rw div,body .box .bd{background:rgba(0,0,0,.22)}
+body .box .field{background:rgba(0,0,0,.3);border-color:color-mix(in srgb,var(--tone) 28%,transparent)}
+body .box .chip{background:rgba(0,0,0,.2);border-color:color-mix(in srgb,var(--tone) 30%,transparent)}
+.box[data-tone=amber]{--tone:#ffb25e;--tone2:#ff8c5a}
+.box[data-tone=rose]{--tone:#ff8fab;--tone2:#ffb3c6}
+.box[data-tone=lilac]{--tone:#b69cff;--tone2:#e0a8ff}
+.box[data-tone=teal]{--tone:#6fd6c2;--tone2:#7fb8ff}
+.box[data-tone=coral]{--tone:#ff9a8b;--tone2:#ffc08a}
+.box[data-tone=gold]{--tone:#ffd166;--tone2:#ffb25e}
+.box[data-tone=sage]{--tone:#a8d5a2;--tone2:#6fd6c2}
+.box[data-tone=peach]{--tone:#ffb68a;--tone2:#f4a3b6}
+
+/* появление при прокрутке */
+.rv .box:not(.in){opacity:0;transform:translateY(26px) scale(.98)}
+.rv .box{transition:opacity .7s ease,transform .7s cubic-bezier(.2,.8,.2,1)}
+
+/* подписи групп */
+.grp{display:flex;align-items:center;gap:12px;margin:30px 4px 2px;font:700 26px/1 Caveat,cursive;color:var(--soft)}
+.grp::before,.grp::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(255,222,196,.28))}
+.grp::after{transform:scaleX(-1)}
+.grp span{display:inline-block;animation:twinkle 3s ease-in-out infinite;color:var(--pink)}
+@keyframes twinkle{0%,100%{transform:scale(1) rotate(0);opacity:.8}50%{transform:scale(1.3) rotate(20deg);opacity:1}}
+
+/* дорожка котиков */
+body .track::before{border:0;height:8px;top:calc(50% - 4px);background:radial-gradient(circle,rgba(244,163,182,.85) 2px,transparent 2.6px) 0 50%/14px 8px repeat-x;animation:march 1.4s linear infinite}
+@keyframes march{to{background-position:-14px 50%}}
+body .done{height:4px;top:calc(50% - 2px);background:linear-gradient(90deg,var(--pink),var(--amber));box-shadow:0 0 12px rgba(255,170,100,.6)}
+body .av.g{animation:hop 1.1s ease-in-out infinite}
+body .av.w{animation:sway 3.2s ease-in-out infinite}
+@keyframes hop{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
+@keyframes sway{0%,100%{transform:rotate(3deg)}50%{transform:rotate(-3deg) scale(1.04)}}
+body .kiss{animation:floaty 2.4s ease-in-out infinite}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+
+/* кнопки и чипы */
+body .btn,body .more{position:relative;overflow:hidden;transition:transform .18s,box-shadow .25s,background .25s;
+  background:linear-gradient(135deg,rgba(244,163,182,.28),rgba(255,178,94,.2));box-shadow:0 4px 16px rgba(244,163,182,.14)}
+body .btn.ghost{background:none;box-shadow:none}
+body .btn::after,body .more::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);transform:translateX(-120%);transition:transform .7s}
+body .btn:hover::after,body .more:hover::after{transform:translateX(120%)}
+body .btn:hover,body .more:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(244,163,182,.28)}
+body .btn:active,body .more:active,body .chip:active,body .flag:active,body .cp:active{transform:scale(.95)}
+body .chip{transition:transform .18s,background .2s,border-color .2s}
+body .chip:hover{transform:translateY(-2px);border-color:var(--tone)}
+body .chip.on{border-color:var(--tone);background:color-mix(in srgb,var(--tone) 22%,transparent);animation:pop .35s}
+@keyframes pop{0%{transform:scale(.88)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+body .field{transition:border-color .2s,box-shadow .25s,background .2s}
+body .field:focus{outline:none;border-color:var(--tone);box-shadow:0 0 0 4px color-mix(in srgb,var(--tone) 20%,transparent);background:rgba(255,255,255,.07)}
+body .flag{transition:transform .2s,border-color .2s,background .2s}
+body .flag:hover{transform:translateY(-3px)}
+body .flag.on{animation:pop .35s}
+
+/* хотелки */
+body .wl li{transition:transform .2s,border-color .2s,background .2s;background:rgba(255,255,255,.03)}
+body .wl li:hover{transform:translateX(3px);border-color:var(--tone)}
+body .wtick{transition:transform .2s,background .2s,box-shadow .2s}
+body .wtick:hover{transform:scale(1.12)}
+body .wtick.on{animation:tickpop .5s;box-shadow:0 0 16px rgba(255,178,94,.6)}
+@keyframes tickpop{0%{transform:scale(.6) rotate(-20deg)}60%{transform:scale(1.3) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+
+/* купоны как билетики */
+body .coupons{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+body .cp{flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 10px 14px;border-radius:18px;border:1.5px dashed rgba(255,222,196,.22);position:relative;transition:transform .2s,box-shadow .25s}
+body .cp .ic{font-size:30px}
+body .cp b{font-size:24px}
+body .cp.on{grid-column:1/-1;flex-direction:row;text-align:left;border:1.5px solid var(--gold,#ffd166);background:linear-gradient(120deg,rgba(255,209,102,.18),rgba(255,143,171,.12));animation:ticket 3s ease-in-out infinite}
+body .cp.on:hover{transform:translateY(-3px) rotate(-.6deg)}
+@keyframes ticket{0%,100%{box-shadow:0 0 0 rgba(255,209,102,0)}50%{box-shadow:0 0 26px rgba(255,209,102,.32)}}
+body .cp:not(.on) .ic{animation:wiggle 4s ease-in-out infinite}
+@keyframes wiggle{0%,86%,100%{transform:rotate(0)}90%{transform:rotate(-14deg)}94%{transform:rotate(12deg)}98%{transform:rotate(-6deg)}}
+
+/* ачивки и награды: кольца */
+body .bd{position:relative;border-radius:20px;border:1.5px dashed rgba(255,222,196,.2);transition:transform .2s}
+body .bd.on{border-style:solid;animation:float 4s ease-in-out infinite;box-shadow:0 0 20px rgba(255,178,94,.22)}
+body .bd:nth-child(2n).on{animation-delay:.6s}
+body .bd:nth-child(3n).on{animation-delay:1.2s}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+body .rw div.on{animation:ticket 3.4s ease-in-out infinite}
+
+/* альбом */
+body .album button{transition:transform .25s,box-shadow .25s}
+body .album button:hover{transform:scale(1.06) rotate(-1.5deg);box-shadow:0 8px 22px rgba(0,0,0,.4)}
+
+/* кнопка «Мой дневник» */
+body .diarybtn{position:relative;overflow:hidden;transition:transform .2s,box-shadow .3s;animation:ticket 3.6s ease-in-out infinite;background:linear-gradient(120deg,rgba(255,178,94,.2),rgba(255,143,171,.14))}
+body .diarybtn::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.18) 50%,transparent 65%);transform:translateX(-120%);animation:sweep 5s ease-in-out infinite}
+@keyframes sweep{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+body .diarybtn:hover{transform:translateY(-2px)}
+
+@media (prefers-reduced-motion:reduce){
+  .amb{display:none}.rv .box:not(.in){opacity:1;transform:none}
+  body .big b{background:none;color:var(--amber);-webkit-text-fill-color:currentColor;filter:none}
+}
