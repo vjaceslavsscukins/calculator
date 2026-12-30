@@ -189,7 +189,7 @@ export function computeDesign(input: DesignInput, rateList: DesignRate[], s: Des
       let H = 0;
       for (const c of it.comps ?? []) {
         const { price, rate } = compCost(c, rates, budget);
-        if (price == null) { w.push(c.rateKey ? `Нет ставки «${c.rateKey}»` : `Нет цены: ${c.desc || 'строка состава'}`); continue; }
+        if (price == null) { w.push(c.rateKey ? `Нет ставки «${c.rateKey}»` : c.rateKey === '' ? `Не выбрана ставка: ${c.desc || 'строка состава'}` : `Нет цены: ${c.desc || 'строка состава'}`); continue; }
         if (rate && !rate.confirmed) unconfirmed.add(rate.key);
         H += (Number(c.qty) || 0) * price;
       }

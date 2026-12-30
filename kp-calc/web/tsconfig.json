@@ -14,5 +14,5 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "../engine/src/types.ts", "../engine/src/blocks.ts", "../engine/src/pro100.ts"]
+  "include": ["src", "../engine/src/types.ts", "../engine/src/blocks.ts", "../engine/src/pro100.ts", "../engine/src/design.ts"]
 }

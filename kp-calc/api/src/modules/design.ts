@@ -15,6 +15,21 @@ import { UUID, fullName, notFound, scope, text } from '../core/shared.ts';
 import type { User } from '../core/shared.ts';
 import type { AppContext } from '../core/context.ts';
 import { DEFAULT_COMPANY, kpNumber, normalizeCompany } from './kpdata.ts';
+import { createStorage } from '../lib/storage.ts';
+import { AiError } from '../lib/ai.ts';
+import { askDesignAi, buildMessages, designAiConfigured } from '../lib/designai.ts';
+import type { ChatMessage, DesignAiEnv } from '../lib/designai.ts';
+
+const MAX_FILE = 30 * 1024 * 1024;
+const MAX_FILES_TOTAL = 60 * 1024 * 1024;
+/** Тип файла проекта по первым байтам: PDF или картинка. */
+function sniffFile(b: Buffer): 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | null {
+  if (b.length > 4 && b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
 
 const EXAMPLE_FILE = fileURLToPath(new URL('../../../data/design-example.json', import.meta.url));
 const STATUSES = ['base', 'option', 'variant'] as const;
@@ -39,8 +54,10 @@ export function cleanDesignInput(raw: any): DesignInput {
         assumed: !!it?.assumed, note: str(it?.note, 2000),
         comps: (Array.isArray(it?.comps) ? it.comps : []).slice(0, 40).map((c: any) => {
           const comp: any = { desc: str(c?.desc, 300), qty: num(c?.qty, 1e6) };
-          if (typeof c?.rateKey === 'string' && c.rateKey) comp.rateKey = c.rateKey.slice(0, 40);
-          else { comp.unit = str(c?.unit, 20) || 'шт'; comp.price = num(c?.price); }
+          // строка «по ставке» (ставка может быть ещё не выбрана — тогда пустой ключ и предупреждение «нет цены»)
+          if (typeof c?.rateKey === 'string') comp.rateKey = c.rateKey.slice(0, 40);
+          // цены нет (нейросеть не знает) — оставляем пустой: движок покажет «Нет цены»
+          else { comp.unit = str(c?.unit, 20) || 'шт'; if (typeof c?.price === 'number' && Number.isFinite(c.price) && c.price >= 0) comp.price = Math.min(c.price, 1e9); }
           return comp;
         }),
       };
@@ -67,6 +84,9 @@ const rateJson = (r: any, role: Role) => (boss(role)
 
 export async function registerDesign(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const { pool, me, need, visibleClient, pricing, audit } = ctx;
+  const env = (ctx.opts.env ?? process.env) as DesignAiEnv & Record<string, string | undefined>;
+  const storage = createStorage(pool, env);
+  app.addContentTypeParser('application/pdf', { parseAs: 'buffer' }, (req, body, done) => done(null, body));
 
   async function rates(db: pg.Pool | pg.PoolClient = pool): Promise<DesignRate[]> {
     const { rows } = await db.query('select * from design_rates order by sort, key');
@@ -89,7 +109,10 @@ export async function registerDesign(app: FastifyInstance, ctx: AppContext): Pro
   const designJson = (r: any) => ({
     id: r.id, clientId: r.client_id, clientName: r.client_name, title: r.title, input: r.input, total: r.total, rev: r.rev,
     updatedAt: r.updated_at, updatedBy: r.ub_first != null ? fullName(r.ub_first, r.ub_last) : null,
+    chat: r.chat ?? [], aiStatus: aiStatus(r), aiError: r.ai_error ?? null, aiReady: designAiConfigured(env),
   });
+  /** «Думает» дольше 10 минут — сервер перезапускался, ответа не будет. */
+  const aiStatus = (r: any) => (r.ai_status === 'thinking' && r.ai_started_at && Date.now() - new Date(r.ai_started_at).getTime() > 10 * 60_000 ? 'error' : r.ai_status ?? 'idle');
   async function response(u: User, r: any) {
     const result = await compute(r.input);
     return { design: designJson(r), view: designViewFor(u.role, result) };
@@ -271,4 +294,117 @@ export async function registerDesign(app: FastifyInstance, ctx: AppContext): Pro
     });
     return { kpId };
   });
+
+  // ========== Файлы проекта ==========
+  const fileJson = (f: any) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, createdAt: f.created_at });
+
+  app.get('/api/designs/:id/files', async (req: any) => {
+    const u = me(req);
+    const d = await visibleDesign(u, req.params.id);
+    const { rows } = await pool.query('select id, name, mime, size, created_at from design_files where design_id = $1 order by created_at', [d.id]);
+    return { files: rows.map(fileJson) };
+  });
+
+  /** Загрузка файла телом запроса (PDF, PNG, JPG, WebP), имя — в ?name=. */
+  app.post('/api/designs/:id/files', { bodyLimit: MAX_FILE + 1024 }, async (req: any) => {
+    const u = me(req);
+    const d = await visibleDesign(u, req.params.id);
+    const data = req.body;
+    if (!Buffer.isBuffer(data) || !data.length) throw new HttpError(400, 'Пустой файл');
+    const mime = sniffFile(data);
+    if (!mime) throw new HttpError(400, 'Нужен PDF или картинка PNG, JPG, WebP');
+    if (data.length > MAX_FILE) throw new HttpError(413, 'Файл больше 30 МБ');
+    const { rows: [{ total }] } = await pool.query('select coalesce(sum(size), 0)::bigint as total from design_files where design_id = $1', [d.id]);
+    if (Number(total) + data.length > MAX_FILES_TOTAL) throw new HttpError(413, 'Файлы проекта вместе больше 60 МБ: уберите лишние листы');
+    const name = (typeof req.query?.name === 'string' ? req.query.name : '').replace(/[\\/\u0000-\u001f]/g, '').slice(0, 200) || (mime === 'application/pdf' ? 'проект.pdf' : 'лист');
+    const id = crypto.randomUUID();
+    if (storage.kind === 's3') await storage.put(`design-${id}`, data, mime);
+    const { rows: [f] } = await pool.query(
+      'insert into design_files (id, design_id, name, mime, size, storage, data, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, name, mime, size, created_at',
+      [id, d.id, name, mime, data.length, storage.kind, storage.kind === 's3' ? null : data, u.id]);
+    return { file: fileJson(f) };
+  });
+
+  app.delete('/api/designs/:id/files/:fileId', async (req: any) => {
+    const u = me(req);
+    const d = await visibleDesign(u, req.params.id);
+    if (typeof req.params.fileId !== 'string' || !UUID.test(req.params.fileId)) throw notFound();
+    const { rowCount } = await pool.query('delete from design_files where id = $1 and design_id = $2', [req.params.fileId, d.id]);
+    if (!rowCount) throw notFound();
+    return { ok: true };
+  });
+
+  app.get('/api/designs/:id/files/:fileId', async (req: any, reply) => {
+    const u = me(req);
+    const d = await visibleDesign(u, req.params.id);
+    if (typeof req.params.fileId !== 'string' || !UUID.test(req.params.fileId)) throw notFound();
+    const { rows: [f] } = await pool.query('select * from design_files where id = $1 and design_id = $2', [req.params.fileId, d.id]);
+    if (!f) throw notFound();
+    const data = f.storage === 's3' ? await storage.get(`design-${f.id}`, 's3') : f.data;
+    if (!data) throw notFound();
+    reply.header('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    reply.header('x-content-type-options', 'nosniff');
+    return reply.type(f.mime).send(data);
+  });
+
+  async function loadFiles(designId: string) {
+    const { rows } = await pool.query('select * from design_files where design_id = $1 order by created_at', [designId]);
+    const out = [];
+    for (const f of rows) {
+      const data = f.storage === 's3' ? await storage.get(`design-${f.id}`, 's3') : f.data;
+      if (data) out.push({ name: f.name, mime: f.mime, data });
+    }
+    return out;
+  }
+
+  // ========== Чат с нейросетью ==========
+  /** Сообщение менеджера → нейросеть отвечает в фоне (ответ бывает долгим); интерфейс опрашивает GET /api/designs/:id. */
+  app.post('/api/designs/:id/chat', { bodyLimit: 64 * 1024 }, async (req: any) => {
+    const u = me(req);
+    const d = await visibleDesign(u, req.params.id);
+    const msg = text(req.body?.text, 4000);
+    if (!msg) throw new HttpError(400, 'Напишите сообщение');
+    if (!designAiConfigured(env)) throw new HttpError(503, 'Нейросеть не подключена: нужен ключ AI_TEXT_* в настройках сервера');
+    if (aiStatus(d) === 'thinking') throw new HttpError(409, 'Нейросеть ещё отвечает на прошлое сообщение');
+    const entry: ChatMessage = { role: 'user', text: msg, at: new Date().toISOString(), by: fullName(u.firstName, u.lastName) };
+    const { rowCount } = await pool.query(
+      `update design_projects set chat = chat || $2::jsonb, ai_status = 'thinking', ai_error = null, ai_started_at = now(), updated_at = now() where id = $1 and (ai_status <> 'thinking' or ai_started_at < now() - interval '10 minutes')`,
+      [d.id, JSON.stringify([entry])]);
+    if (!rowCount) throw new HttpError(409, 'Нейросеть ещё отвечает на прошлое сообщение');
+    void runAi(d.id, u.id).catch((e) => app.log.error(e, 'дизайн-проект: ошибка нейросети'));
+    return response(u, await visibleDesign(u, d.id));
+  });
+
+  async function runAi(designId: string, userId: string) {
+    try {
+      const { rows: [d] } = await pool.query('select input, chat from design_projects where id = $1', [designId]);
+      const { rows: rateRows } = await pool.query('select key, name, unit, budget_name from design_rates order by sort, key');
+      const files = await loadFiles(designId);
+      const hasProject = (d.input?.sections ?? []).some((s: any) => s.items?.length);
+      const ans = await askDesignAi(env, buildMessages(rateRows.map((r) => ({ key: r.key, name: r.name, unit: r.unit, budgetName: r.budget_name })), files, d.chat, hasProject ? d.input : null));
+      let input = d.input;
+      let replyText = ans.reply;
+      if (ans.project) {
+        try {
+          input = cleanDesignInput(ans.project);
+          const res = await compute(input);
+          const missing = res.items.filter((x) => x.warnings.length).length;
+          const n = input.sections.reduce((a, s) => a + s.items.length, 0);
+          replyText += `\n\nСобрано: ${input.sections.length} разд., ${n} поз.${missing ? ` Без цены или ставки: ${missing} — уточните в чате или в «Позициях».` : ''}`;
+        } catch (e: any) {
+          input = d.input;
+          replyText += `\n\n(Не удалось принять расчёт: ${e?.message ?? 'ошибка формата'}. Попросите собрать ещё раз.)`;
+        }
+      }
+      const total = (await compute(input)).baseWithMontage;
+      const entry: ChatMessage = { role: 'assistant', text: replyText, at: new Date().toISOString() };
+      await pool.query(
+        `update design_projects set input = $2, total = $3, chat = chat || $4::jsonb, rev = rev + $5, ai_status = 'idle', ai_error = null, updated_by = $6, updated_at = now() where id = $1`,
+        [designId, JSON.stringify(input), total, JSON.stringify([entry]), ans.project ? 1 : 0, userId]);
+    } catch (e: any) {
+      const msg = e instanceof AiError || e instanceof HttpError ? e.message : 'Ошибка при обращении к нейросети';
+      await pool.query(`update design_projects set ai_status = 'error', ai_error = $2 where id = $1`, [designId, msg]);
+      if (!(e instanceof AiError)) throw e;
+    }
+  }
 }

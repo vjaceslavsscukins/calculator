@@ -5,6 +5,8 @@ import type { BlockDef } from '../../engine/src/blocks.ts';
 import type { Pro100Line } from '../../engine/src/pro100.ts';
 import type { KpItemPrice, KpTotals, KpMaterial } from '../../engine/src/kp.ts';
 import type { SpecData, SpecHeader, SpecSection, SpecField } from '../../engine/src/spec.ts';
+import type { DesignInput, DesignSection, DesignItem, DesignComp, DesignStatus, DesignCoef, DesignSettings } from '../../engine/src/design.ts';
+export type { DesignInput, DesignSection, DesignItem, DesignComp, DesignStatus, DesignCoef, DesignSettings };
 export type { SpecData, SpecHeader, SpecSection, SpecField };
 
 export type { CalcInput, Settings, ProductKind, Row, BlockDef, Pro100Line, KpItemPrice, KpTotals, KpMaterial };
@@ -115,6 +117,9 @@ export interface SettingsPublic {
   /** Лимит скидки менеджера, %; руководителю приходит ещё discountMaxHead. */
   discountMaxManager?: number;
   discountMaxHead?: number;
+  /** Дизайн-проект: монтаж по умолчанию (менеджеру); руководителю — весь блок design. */
+  designMontagePct?: number;
+  design?: DesignSettings;
   kProd?: number;
   kShop?: number;
   light: {
@@ -150,6 +155,12 @@ export interface KpSnapshotView {
   number: string; version: number; validUntil: string; roundTo: number; client: { name: string; city: string };
   items: { calculationId: string; title: string; dims: string; price: KpItemPrice; image: { id: string; kind: string } | null }[];
   totals: KpTotals;
+  /** КП дизайн-проекта: свой состав (разделы) и итоги. */
+  kind?: 'design';
+  designId?: string;
+  title?: string;
+  budget?: boolean;
+  sections?: { code: string; name: string; appendix: boolean; totals?: { baseWithMontage: number; options: number; variants: number } }[];
 }
 export interface KpDetail { kp: KpSummary; snapshot: KpSnapshotView; clientPhone: string; events: { type: string; message: string; at: string }[]; versions: KpSummary[] }
 export interface KpItemBody { calculationId: string; title: string; dims: string; about: string; materials: KpMaterial[]; benefits: string[]; imageId: string | null }
@@ -215,7 +226,7 @@ async function uploadFile<T>(url: string, file: File): Promise<T> {
   try { data = JSON.parse(await res.text()); } catch { /* не JSON */ }
   if (!res.ok) {
     if (res.status === 401 && onUnauthorized) onUnauthorized();
-    throw new ApiError(res.status, typeof data.error === 'string' ? data.error : res.status === 413 ? 'Картинка больше 10 МБ.' : 'Не удалось загрузить картинку.', data);
+    throw new ApiError(res.status, typeof data.error === 'string' ? data.error : res.status === 413 ? 'Файл слишком большой.' : 'Не удалось загрузить файл.', data);
   }
   return data as T;
 }
@@ -309,6 +320,21 @@ export const api = {
   saveSpec: (calcId: string, body: { rev: number; data: SpecData; refreshTotal?: boolean }) =>
     request<SpecResponse>('PUT', `/api/calculations/${enc(calcId)}/spec`, body),
 
+  // дизайн-проект
+  designRates: () => request<{ rates: DesignRateView[] }>('GET', '/api/design-rates'),
+  addDesignRate: (r: Partial<DesignRateView> & { key?: string }) => request<{ rate: DesignRateView }>('POST', '/api/design-rates', r),
+  saveDesignRate: (key: string, r: Partial<DesignRateView>) => request<{ rate: DesignRateView }>('PATCH', `/api/design-rates/${enc(key)}`, r),
+  clientDesigns: (clientId: string) => request<{ designs: DesignSummary[] }>('GET', `/api/clients/${enc(clientId)}/designs`),
+  createDesign: (clientId: string, title: string, example = false) => request<DesignResponse>('POST', '/api/designs', { clientId, title, example }),
+  design: (id: string) => request<DesignResponse>('GET', `/api/designs/${enc(id)}`),
+  saveDesign: (id: string, body: { rev: number; title?: string; input?: DesignInput }) => request<DesignResponse>('PUT', `/api/designs/${enc(id)}`, body),
+  copyDesign: (id: string) => request<DesignResponse>('POST', `/api/designs/${enc(id)}/copy`),
+  designFiles: (id: string) => request<{ files: DesignFile[] }>('GET', `/api/designs/${enc(id)}/files`),
+  uploadDesignFile: (id: string, file: File) => uploadFile<{ file: DesignFile }>(`/api/designs/${enc(id)}/files?name=${encodeURIComponent(file.name)}`, file),
+  deleteDesignFile: (id: string, fileId: string) => request<{ ok: true }>('DELETE', `/api/designs/${enc(id)}/files/${enc(fileId)}`),
+  designChat: (id: string, text: string) => request<DesignResponse>('POST', `/api/designs/${enc(id)}/chat`, { text }),
+  designKp: (id: string, body: { theme?: 'dark' | 'light'; validUntil?: string; baseKpId?: string } = {}) => request<{ kpId: string }>('POST', `/api/designs/${enc(id)}/kp`, body),
+
   // загрузка прайса группы файлом
   importPreview: (groupId: string, rows: { name: string; price: number }[]) =>
     request<ImportPreview>('POST', `/api/catalog/groups/${enc(groupId)}/import/preview`, { rows }),
@@ -364,6 +390,26 @@ export interface ImportPreview {
   impact: KpImpact[];
 }
 export interface PriceImportInfo { id: number; createdAt: string; summary: ImportSummary; by: string; rolledBackAt: string | null; canRollback: boolean }
+
+export interface DesignRateView { key: string; name: string; unit: string; confirmed: boolean; budgetName?: string | null; cost?: number; budgetCost?: number | null; note?: string }
+export interface DesignChatMessage { role: 'user' | 'assistant'; text: string; at: string; by?: string }
+export interface DesignFile { id: string; name: string; mime: string; size: number; createdAt: string }
+export interface DesignSummary { id: string; title: string; total: number; updatedAt: string; kps: number }
+export interface DesignItemView { id: string; unitPrice: number; sum: number; montage: number; total: number; rateOnly: boolean; warnings: string[]; cost?: number; coef?: number }
+export interface DesignSectionView { id: string; code: string; name: string; appendix: boolean; base: number; montage: number; baseWithMontage: number; options: number; variants: number }
+export interface DesignView {
+  items: DesignItemView[]; sections: DesignSectionView[];
+  base: number; montage: number; baseWithMontage: number; options: number; variants: number; appendix: number;
+  warnings: string[]; unconfirmedRates: string[];
+  cost?: number; expenses?: number; installers?: number; profitBeforeInstallers?: number; profit?: number; profitPct?: number;
+}
+export interface DesignResponse {
+  design: {
+    id: string; clientId: string; clientName: string; title: string; input: DesignInput; total: number; rev: number; updatedAt: string; updatedBy: string | null;
+    chat: DesignChatMessage[]; aiStatus: 'idle' | 'thinking' | 'error'; aiError: string | null; aiReady: boolean;
+  };
+  view: DesignView;
+}
 
 export interface SpecResponse {
   calculation: { id: string; title: string; kind: ProductKind; clientId: string; clientName: string };

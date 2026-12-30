@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, STATUS_TITLES, type CalcSummary, type Client, type KpSummary, type ProductKind } from '../api.ts';
+import { api, STATUS_TITLES, type CalcSummary, type Client, type DesignSummary, type KpSummary, type ProductKind } from '../api.ts';
 import { useApp } from '../app.tsx';
 import { ErrorNote } from '../components/Layout.tsx';
 import { DocsMenu } from '../components/DocsMenu.tsx';
@@ -13,6 +13,8 @@ export function ClientPage() {
   const [client, setClient] = useState<Client | null>(null);
   const [calcs, setCalcs] = useState<CalcSummary[]>([]);
   const [kps, setKps] = useState<KpSummary[] | null>(null);
+  const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
+  const [designBusy, setDesignBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -20,6 +22,7 @@ export function ClientPage() {
   useEffect(() => {
     api.client(id).then((r) => { setClient(r.client); setCalcs(r.calculations); }).catch((x) => setErr(errText(x)));
     api.clientKps(id).then((r) => setKps(r.kps)).catch(() => setKps([]));
+    api.clientDesigns(id).then((r) => setDesigns(r.designs)).catch(() => setDesigns([]));
   }, [id]);
 
   if (err && !client) return <section className="view"><div className="crumbs"><Link to="/clients">Клиенты</Link></div><ErrorNote text={err} /></section>;
@@ -35,6 +38,10 @@ export function ClientPage() {
         <div className="actions">
           <button className="btn" type="button" onClick={() => setEditing((v) => !v)}>Изменить данные</button>
           <button className="btn" type="button" disabled={!calcs.length} title={calcs.length ? '' : 'Сначала создайте расчёт'} onClick={() => nav(`/clients/${client.id}/kp/new`)}>Собрать КП</button>
+          <button className="btn" type="button" disabled={designBusy} title="Индивидуальный объект по заявке и дизайн-проекту: разделы, позиции, ставки" onClick={async () => {
+            setDesignBusy(true);
+            try { const r = await api.createDesign(client.id, 'Дизайн-проект'); nav(`/designs/${r.design.id}`); } catch (x) { setErr(errText(x)); setDesignBusy(false); }
+          }}>Новый дизайн-проект</button>
           <button className="btn solid" type="button" onClick={() => setAdding((v) => !v)}>Новый расчёт</button>
         </div>
       </div>
@@ -68,6 +75,24 @@ export function ClientPage() {
           </tbody>
         </table>
       </div>
+      {designs && designs.length > 0 && (
+        <div className="panel">
+          <h2>Дизайн-проекты</h2>
+          <table className="tab">
+            <thead><tr><th>Название</th><th className="num">База с монтажом</th><th>КП</th><th>Изменён</th></tr></thead>
+            <tbody>
+              {designs.map((d) => (
+                <tr key={d.id} className="click" onClick={() => nav(`/designs/${d.id}`)}>
+                  <td><a href={`/designs/${d.id}`} onClick={(e) => e.preventDefault()}>{d.title}</a></td>
+                  <td className="num">{rub(d.total, 1)}</td><td>{d.kps || '—'}</td><td>{dateTime(d.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {boss && <p className="foot"><button className="link" type="button" onClick={async () => { try { const r = await api.createDesign(client.id, '', true); nav(`/designs/${r.design.id}`); } catch (x) { setErr(errText(x)); } }}>Создать по примеру объекта</button> — образец с разделами, позициями и ставками.</p>}
+        </div>
+      )}
+      {designs && designs.length === 0 && boss && <p className="foot"><button className="link" type="button" onClick={async () => { try { const r = await api.createDesign(client.id, '', true); nav(`/designs/${r.design.id}`); } catch (x) { setErr(errText(x)); } }}>Дизайн-проект по примеру объекта</button> — образец с разделами, позициями и ставками, чтобы посмотреть, как это устроено.</p>}
       <div className="panel">
         <h2>Коммерческие предложения</h2>
         <table className="tab">

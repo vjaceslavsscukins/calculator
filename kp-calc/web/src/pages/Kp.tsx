@@ -2,7 +2,7 @@
 // просмотры клиента, события и версии. КП после формирования не меняется — правка = новая версия.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, type KpDetail } from '../api.ts';
+import { api, type KpDetail, type KpSnapshotView } from '../api.ts';
 import { useApp } from '../app.tsx';
 import { ErrorNote } from '../components/Layout.tsx';
 import { dateTime, errText, rub } from '../format.ts';
@@ -24,6 +24,7 @@ export function KpPage() {
   const [d, setD] = useState<KpDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [busyV, setBusyV] = useState(false);
 
   const load = () => api.kp(id).then(setD).catch((x) => setErr(errText(x)));
   useEffect(() => { setD(null); load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,7 +65,13 @@ export function KpPage() {
       <div className="head">
         <div><div className="eyebrow">Коммерческое предложение{k.version > 1 ? ` · версия ${k.version}` : ''}</div><h1>{k.number}</h1></div>
         <div className="actions">
-          <button className="btn" type="button" onClick={() => nav(`/clients/${k.clientId}/kp/new?base=${k.id}`)}>Новая версия</button>
+          {s.kind === 'design'
+            ? <button className="btn" type="button" disabled={busyV} title="Новая версия по текущему состоянию дизайн-проекта" onClick={async () => {
+                setBusyV(true);
+                try { const r = await api.designKp(s.designId!, { baseKpId: k.id }); nav(`/kp/${r.kpId}`); } catch (x) { setErr(errText(x)); } finally { setBusyV(false); }
+              }}>Новая версия</button>
+            : <button className="btn" type="button" onClick={() => nav(`/clients/${k.clientId}/kp/new?base=${k.id}`)}>Новая версия</button>}
+          {s.kind === 'design' && <Link className="btn" to={`/designs/${s.designId}`}>Дизайн-проект</Link>}
           <a className="btn" href={`${k.url}?preview=1`} target="_blank" rel="noopener noreferrer">Открыть как клиент</a>
           <a className="btn" href={`${k.url}?preview=1&print=1&theme=light`} target="_blank" rel="noopener noreferrer" onClick={() => mark('pdf')}>Скачать PDF</a>
         </div>
@@ -94,7 +101,7 @@ export function KpPage() {
 
         <div className="panel">
           <h2>Состав и цена</h2>
-          <table className="tab">
+          {s.kind === 'design' ? <DesignKpTable s={s} /> : <table className="tab">
             <thead><tr><th>Изделие</th><th className="num">Было</th><th className="num">Со скидкой</th></tr></thead>
             <tbody>
               {s.items.map((it) => <tr key={it.calculationId}><td><Link to={`/calculations/${it.calculationId}`}>{it.title}</Link>{it.dims && <span className="sub">{it.dims}</span>}</td><td className="num">{rub(it.price.retail, s.roundTo || roundTo)}</td><td className="num">{rub(it.price.price, s.roundTo || roundTo)}</td></tr>)}
@@ -103,7 +110,7 @@ export function KpPage() {
               <tr><td>Доставка</td><td className="num" colSpan={2}>{rub(t.delivery, s.roundTo)}</td></tr>
               <tr className="sumrow"><td>Итого</td><td className="num" colSpan={2}>{rub(t.total, s.roundTo)}</td></tr>
             </tbody>
-          </table>
+          </table>}
           <p className="note">Цены зафиксированы в КП при формировании ({dateTime(k.createdAt)}{k.createdBy ? `, ${k.createdBy}` : ''}) и не меняются при изменении прайса.</p>
         </div>
       </div>
@@ -137,5 +144,21 @@ export function KpPage() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Состав КП дизайн-проекта: разделы с базой, опции и варианты (цены из снимка). */
+function DesignKpTable({ s }: { s: KpSnapshotView }) {
+  const t = s.totals as unknown as { base: number; montage: number; baseWithMontage: number; options: number; variants: number; appendix: number };
+  return (
+    <table className="tab">
+      <thead><tr><th>{s.title}{s.budget ? ' · бюджетный' : ''}</th><th className="num">База с монтажом</th></tr></thead>
+      <tbody>
+        {(s.sections ?? []).filter((x) => !x.appendix).map((x) => <tr key={x.code}><td>{x.code} · {x.name}</td><td className="num">{rub(x.totals?.baseWithMontage ?? 0, 1)}</td></tr>)}
+        <tr className="sumrow"><td>Итого база</td><td className="num">{rub(t.baseWithMontage, 1)}</td></tr>
+        {t.options > 0 && <tr><td>Опции (сверху)</td><td className="num">{rub(t.options, 1)}</td></tr>}
+        {t.variants > 0 && <tr><td>Варианты замены</td><td className="num">{rub(t.variants, 1)}</td></tr>}
+      </tbody>
+    </table>
   );
 }

@@ -18,6 +18,8 @@ import { KpBuildPage } from './pages/KpBuild.tsx';
 import { KpPage } from './pages/Kp.tsx';
 import { CompanyPage } from './pages/Company.tsx';
 import { SpecPage } from './pages/Spec.tsx';
+import { DesignPage } from './pages/design/DesignPage.tsx';
+import { DesignRatesPage } from './pages/DesignRates.tsx';
 import { KpListPage } from './pages/KpList.tsx';
 import { DashboardPage } from './pages/Dashboard.tsx';
 import type { Role } from './api.ts';
@@ -44,6 +46,8 @@ function AppRoutes() {
         <Route path="/calculations" element={<CalculationsPage />} />
         <Route path="/calculations/:id" element={<CalculationPage />} />
         <Route path="/calculations/:id/spec" element={<SpecPage />} />
+        <Route path="/designs/:id" element={<DesignPage />} />
+        <Route path="/design-rates" element={<Guard roles={['owner', 'head']}><DesignRatesPage /></Guard>} />
         <Route path="/kps" element={<KpListPage />} />
         <Route path="/dashboard" element={<Guard roles={['owner', 'head']}><DashboardPage /></Guard>} />
         <Route path="/prices" element={<Guard roles={['owner', 'head']}><PricesPage /></Guard>} />

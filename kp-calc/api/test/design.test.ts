@@ -1,6 +1,9 @@
 // Дизайн-проект: ставки, проекты у клиента, права (менеджер не видит себестоимость), расчёт на эталоне, КП и страница клиента.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { buildApp } from '../src/app.ts';
 import { OWNER, SKIP, agent, keysDeep, makeUser, setup } from './helpers.ts';
 import type { Agent, Ctx } from './helpers.ts';
 
@@ -92,5 +95,66 @@ describe('дизайн-проект', { skip: SKIP }, () => {
     const kps = (await owner.get('/api/kps')).body.kps;
     assert.ok(kps.some((x: any) => x.id === v2.body.kpId && x.items[0].startsWith('Пример')));
     assert.equal((await m2.post(`/api/designs/${designId}/kp`, {})).status, 404);
+  });
+
+  test('чат: файл проекта, нейросеть спрашивает, потом собирает проект; движок считает; КП; без ключа — понятная ошибка', async () => {
+    const d = (await m1.post('/api/designs', { clientId: client, title: 'Квартира' })).body.design;
+    assert.equal((await m1.post(`/api/designs/${d.id}/chat`, { text: 'Разбери проект' })).status, 503, 'без ключа нейросети');
+    const pdf = Buffer.from('%PDF-1.4\n% тестовый проект\n');
+    const up = await m1.upload(`/api/designs/${d.id}/files?name=${encodeURIComponent('ТЗ кухня.pdf')}`, pdf, 'application/pdf');
+    assert.equal(up.status, 200, up.raw);
+    assert.equal(up.body.file.name, 'ТЗ кухня.pdf');
+    assert.equal((await m1.upload(`/api/designs/${d.id}/files`, Buffer.from('hello'), 'application/octet-stream')).status, 400);
+    assert.equal((await m2.get(`/api/designs/${d.id}/files`)).status, 404);
+
+    const calls: any[] = [];
+    const answers = [
+      { reply: '1. Фасады — шпон дуба? (по умолчанию да)', project: null },
+      { reply: 'Собрал кухню.', project: { sections: [{ code: '01', name: 'Кухня', items: [
+        { code: '01.01', name: 'Фасады кухни', status: 'base', unit: 'компл.', qtyText: '1 компл.', qty: 1, coef: 'own', montagePct: 10, comps: [{ desc: 'Фасады шпон, 10 м²', rateKey: 'v16', qty: 10 }] },
+        { code: '01.02', name: 'Доставка', status: 'base', unit: 'компл.', qtyText: '1', qty: 1, coef: 'pass', montagePct: 0, comps: [{ desc: 'Доставка', unit: 'рейс', qty: 1, price: null }] },
+      ] }] } },
+    ];
+    const gw = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        calls.push(JSON.parse(body));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: '```json\n' + JSON.stringify(answers[calls.length - 1]) + '\n```' } }] }));
+      });
+    });
+    await new Promise<void>((r) => gw.listen(0, '127.0.0.1', r));
+    const app2 = await buildApp({ pool: ctx.pool, env: { AI_TEXT_API_URL: `http://127.0.0.1:${(gw.address() as AddressInfo).port}/v1`, AI_TEXT_API_KEY: 'k', AI_TEXT_MODEL: 'text', AI_DESIGN_MODEL: 'vision' } });
+    const wait = async (a: any) => { for (let i = 0; i < 100; i++) { const r = (await a.get(`/api/designs/${d.id}`)).body; if (r.design.aiStatus !== 'thinking') return r; await new Promise((x) => setTimeout(x, 30)); } throw new Error('нейросеть не ответила'); };
+    try {
+      const a = agent(app2);
+      await a.login('dp1@kp.local', 'password-123');
+      const s1 = await a.post(`/api/designs/${d.id}/chat`, { text: 'Разбери проект' });
+      assert.equal(s1.status, 200, s1.raw);
+      let r = await wait(a);
+      assert.equal(r.design.aiStatus, 'idle', r.design.aiError);
+      assert.equal(r.design.chat.length, 2);
+      assert.match(r.design.chat[1].text, /шпон дуба/);
+      const first = calls[0];
+      assert.equal(first.model, 'vision');
+      assert.match(first.messages[0].content, /v16 \| МДФ 16\/18 мм \+ шпон дуба/);
+      assert.ok(!/17000|17 000|3,06|себестоимость, ₽/.test(first.messages[0].content), 'нейросеть не получает себестоимость и коэффициенты');
+      assert.equal(first.messages[1].content[1].type, 'file');
+      assert.match(first.messages[1].content[1].file.file_data, /^data:application\/pdf;base64,/);
+      assert.ok(!JSON.stringify(first).includes('Заказчик объекта'), 'имя клиента нейросети не уходит');
+
+      await a.post(`/api/designs/${d.id}/chat`, { text: 'да, считай' });
+      r = await wait(a);
+      assert.equal(calls[1].messages.length, 5, 'система + файлы + 3 сообщения переписки');
+      assert.equal(r.design.input.sections[0].items.length, 2);
+      // 10 м² × 17 000 × 3,06 = 520 200 → 520 200; монтаж 10 % = 52 020
+      assert.equal(r.view.baseWithMontage, 572220);
+      assert.match(r.design.chat[3].text, /Без цены или ставки: 1/);
+      assert.ok(r.view.warnings.some((w: string) => /Нет цены/.test(w)));
+      assert.ok(!('cost' in r.view), 'менеджер без себестоимости');
+      const k = await a.post(`/api/designs/${d.id}/kp`, {});
+      assert.equal(k.status, 200, k.raw);
+    } finally { await app2.close(); gw.close(); }
   });
 });

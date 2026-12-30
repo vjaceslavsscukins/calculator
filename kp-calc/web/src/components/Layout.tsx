@@ -102,6 +102,7 @@ export function Layout() {
         <NavLink to="/calculations">Расчёты</NavLink>
         <NavLink to="/kps">КП</NavLink>
         {boss && <NavLink to="/prices">Прайсы</NavLink>}
+        {boss && <NavLink to="/design-rates">Ставки дизайна</NavLink>}
         {boss && <NavLink to="/audit">Журнал</NavLink>}
         {user.role === 'owner' && (
           <>
