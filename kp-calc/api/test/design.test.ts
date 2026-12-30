@@ -131,6 +131,9 @@ describe('дизайн-проект', { skip: SKIP }, () => {
     await new Promise<void>((r) => gw.listen(0, '127.0.0.1', r));
     const app2 = await buildApp({ pool: ctx.pool, env: { AI_TEXT_API_URL: `http://127.0.0.1:${(gw.address() as AddressInfo).port}/v1`, AI_TEXT_API_KEY: 'k', AI_TEXT_MODEL: 'text', AI_DESIGN_MODEL: 'vision' } });
     const wait = async (a: any) => { for (let i = 0; i < 100; i++) { const r = (await a.get(`/api/designs/${d.id}`)).body; if (r.design.aiStatus !== 'thinking') return r; await new Promise((x) => setTimeout(x, 30)); } throw new Error('нейросеть не ответила'); };
+    // одной переменной AITUNNEL_API_KEY достаточно: адрес AITunnel и Claude по умолчанию
+    const { designAiSettings } = await import('../src/lib/designai.ts');
+    assert.deepEqual(designAiSettings({ AITUNNEL_API_KEY: 'k' }), { url: 'https://api.aitunnel.ru/v1', key: 'k', model: 'claude-sonnet-5.6' });
     try {
       const a = agent(app2);
       await a.login('dp1@kp.local', 'password-123');

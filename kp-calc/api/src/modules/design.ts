@@ -379,7 +379,7 @@ export async function registerDesign(app: FastifyInstance, ctx: AppContext): Pro
     const d = await visibleDesign(u, req.params.id);
     const msg = text(req.body?.text, 4000);
     if (!msg) throw new HttpError(400, 'Напишите сообщение');
-    if (!designAiConfigured(env)) throw new HttpError(503, 'Нейросеть не подключена: нужен ключ AI_TEXT_* в настройках сервера');
+    if (!designAiConfigured(env)) throw new HttpError(503, 'Нейросеть не подключена: нужен ключ AITUNNEL_API_KEY в настройках сервера');
     if (aiStatus(d) === 'thinking') throw new HttpError(409, 'Нейросеть ещё отвечает на прошлое сообщение');
     const entry: ChatMessage = { role: 'user', text: msg, at: new Date().toISOString(), by: fullName(u.firstName, u.lastName) };
     const { rowCount } = await pool.query(

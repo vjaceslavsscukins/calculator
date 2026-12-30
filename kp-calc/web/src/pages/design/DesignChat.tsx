@@ -104,7 +104,7 @@ export function DesignChat({ designId, initial, onUpdate }: { designId: string; 
         <div ref={endRef} />
       </div>
 
-      {!initial.aiReady && <p className="note">Нейросеть пока не подключена на сервере (ключ AI_TEXT_*). Позиции можно заполнить вручную в блоке ниже.</p>}
+      {!initial.aiReady && <p className="note">Нейросеть пока не подключена на сервере (ключ AITUNNEL_API_KEY в Timeweb). Позиции можно заполнить вручную в блоке ниже.</p>}
       <form className="dp-send" onSubmit={submit}>
         <textarea className="in" rows={2} value={text} disabled={thinking || !initial.aiReady} placeholder="Ответьте на вопросы или напишите, что поправить: «фасады — эмаль», «стеллажи убрать в опции»"
           onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(text); }} />

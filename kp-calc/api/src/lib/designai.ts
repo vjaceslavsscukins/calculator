@@ -5,8 +5,19 @@
 import { AiError, completionsUrl, textConfigured } from './ai.ts';
 import type { AiEnv } from './ai.ts';
 
-export interface DesignAiEnv extends AiEnv { AI_DESIGN_MODEL?: string }
-export const designAiConfigured = (env: DesignAiEnv) => textConfigured(env);
+export interface DesignAiEnv extends AiEnv { AI_DESIGN_MODEL?: string; AITUNNEL_API_KEY?: string }
+
+/** Модель по умолчанию для дизайн-проекта через AITunnel: Claude читает PDF целиком. */
+export const AITUNNEL_URL = 'https://api.aitunnel.ru/v1';
+export const DEFAULT_DESIGN_MODEL = 'claude-sonnet-5.6';
+
+/** Настройки шлюза: AI_TEXT_* или одна переменная AITUNNEL_API_KEY (адрес и модель — по умолчанию). */
+export function designAiSettings(env: DesignAiEnv): { url: string; key: string; model: string } | null {
+  if (textConfigured(env)) return { url: env.AI_TEXT_API_URL as string, key: env.AI_TEXT_API_KEY as string, model: env.AI_DESIGN_MODEL || (env.AI_TEXT_MODEL as string) };
+  if (env.AITUNNEL_API_KEY) return { url: AITUNNEL_URL, key: env.AITUNNEL_API_KEY, model: env.AI_DESIGN_MODEL || DEFAULT_DESIGN_MODEL };
+  return null;
+}
+export const designAiConfigured = (env: DesignAiEnv) => !!designAiSettings(env);
 
 export interface ChatMessage { role: 'user' | 'assistant'; text: string; at: string; by?: string }
 export interface AiFile { name: string; mime: string; data: Buffer }
@@ -83,13 +94,14 @@ export function parseAnswer(content: string): DesignAiAnswer {
 }
 
 export async function askDesignAi(env: DesignAiEnv, messages: any[], timeoutMs = 300_000): Promise<DesignAiAnswer> {
-  if (!designAiConfigured(env)) throw new AiError(503, 'Нейросеть не подключена: нужен ключ AI_TEXT_* в настройках сервера');
+  const cfg = designAiSettings(env);
+  if (!cfg) throw new AiError(503, 'Нейросеть не подключена: нужен ключ AITUNNEL_API_KEY в настройках сервера');
   let res: Response;
   try {
-    res = await fetch(completionsUrl(env.AI_TEXT_API_URL as string), {
+    res = await fetch(completionsUrl(cfg.url), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.AI_TEXT_API_KEY}` },
-      body: JSON.stringify({ model: env.AI_DESIGN_MODEL || env.AI_TEXT_MODEL, temperature: 0.2, max_tokens: 16000, messages }),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
+      body: JSON.stringify({ model: cfg.model, temperature: 0.2, max_tokens: 16000, messages }),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e: any) {
