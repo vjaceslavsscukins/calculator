@@ -19,7 +19,7 @@ RUN cd api && npm ci --omit=dev && npm cache clean --force
 COPY kp-calc/api/src ./api/src
 COPY kp-calc/engine/package.json ./engine/package.json
 COPY kp-calc/engine/src ./engine/src
-COPY kp-calc/data/catalog.json ./data/catalog.json
+COPY kp-calc/data/catalog.json kp-calc/data/design-rates.json kp-calc/data/design-example.json ./data/
 COPY --from=web /out/ ./web/
 USER node
 EXPOSE 8787

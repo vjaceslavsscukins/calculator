@@ -7,3 +7,4 @@ export * from './defaults.ts';
 export * from './kp.ts';
 export * from './discount.ts';
 export * from './spec.ts';
+export * from './design.ts';

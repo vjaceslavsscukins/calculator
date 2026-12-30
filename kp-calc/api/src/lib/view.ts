@@ -130,6 +130,7 @@ export function settingsFor(role: Role, s: Settings, rev: number): unknown {
     montagePct: s.montagePct,
     deliveryDefaultRub: s.deliveryDefaultRub,
     discountMaxManager: s.discountMaxManager,
+    designMontagePct: s.design.montagePct,
     roundTo: s.roundTo,
     light: {
       tape: { name: s.light.tape.name },
@@ -178,6 +179,14 @@ export function cleanSettings(raw: any): Settings {
     discountMaxHead: raw.discountMaxHead === undefined ? undefined : Math.min(100, pos(raw.discountMaxHead, 'скидка руководителя, %', true)),
     lightReserve: pos(raw.lightReserve, 'запас мощности', true),
     roundTo: pos(raw.roundTo, 'шаг округления'),
+    design: raw.design && typeof raw.design === 'object' ? {
+      kOwn: pos(raw.design.kOwn, 'дизайн-проект: коэффициент своего производства'),
+      kSub: pos(raw.design.kSub, 'дизайн-проект: коэффициент подрядчика'),
+      kPass: pos(raw.design.kPass, 'дизайн-проект: коэффициент логистики'),
+      expensesPct: Math.min(100, pos(raw.design.expensesPct, 'дизайн-проект: расходы, %', true)),
+      installersPct: Math.min(100, pos(raw.design.installersPct, 'дизайн-проект: монтажники, %', true)),
+      montagePct: Math.min(100, pos(raw.design.montagePct, 'дизайн-проект: монтаж, %', true)),
+    } : undefined,
     renderPrompt: str(raw.renderPrompt, 4000).trim(),
     light: {
       tape: {

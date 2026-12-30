@@ -1,6 +1,7 @@
 // Значения по умолчанию. Владелец меняет их в админке; здесь — стартовые (решения владельца 27–28.10.2026).
 import { SWITCH_NONE } from './types.ts';
 import type { Settings } from './types.ts';
+import { DEFAULT_DESIGN_SETTINGS } from './design.ts';
 
 /** Название варианта «без выключателя»; вариант есть всегда, цена 0, не редактируется. */
 export const SWITCH_NONE_NAME = 'Нет (подключение напрямую к слаботочке)';
@@ -40,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
       { id: 'door', name: 'Датчик открывания двери', price: 900 },
     ],
   },
+  design: { ...DEFAULT_DESIGN_SETTINGS },
   renderPrompt: DEFAULT_RENDER_PROMPT,
 };
 
@@ -61,6 +63,7 @@ export function normalizeSettings(raw: any): Settings {
     deliveryDefaultRub: finite(src.deliveryDefaultRub) ? src.deliveryDefaultRub : DEFAULT_SETTINGS.deliveryDefaultRub,
     discountMaxManager: finite(src.discountMaxManager) ? src.discountMaxManager : DEFAULT_SETTINGS.discountMaxManager,
     discountMaxHead: finite(src.discountMaxHead) ? src.discountMaxHead : DEFAULT_SETTINGS.discountMaxHead,
+    design: { ...DEFAULT_DESIGN_SETTINGS, ...(src.design && typeof src.design === 'object' ? Object.fromEntries(Object.entries(src.design).filter(([, v]) => finite(v))) : {}) },
     renderPrompt: typeof src.renderPrompt === 'string' && src.renderPrompt.trim() ? src.renderPrompt : DEFAULT_RENDER_PROMPT,
     light: { ...light, switches: [{ id: SWITCH_NONE, name: SWITCH_NONE_NAME, price: 0 }, ...switches] },
   };

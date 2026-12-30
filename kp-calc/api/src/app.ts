@@ -30,6 +30,7 @@ import { registerClients } from './modules/clients.ts';
 import { registerCalculations } from './modules/calculations.ts';
 import { registerCatalog } from './modules/catalog.ts';
 import { registerAudit } from './modules/audit.ts';
+import { registerDesign } from './modules/design.ts';
 
 export interface AppOptions {
   pool: pg.Pool;
@@ -218,6 +219,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await registerCalculations(app, ctx);
   await registerCatalog(app, ctx);
   await registerAudit(app, ctx);
+  await registerDesign(app, ctx);
 
   // ========== Этап 2: картинки, рендер, ссылки с сайтов, КП, страница по ссылке, уведомления ==========
   await registerKp(app, {

@@ -19,6 +19,9 @@ export function dateText(iso: string): string {
 }
 const pct = (n: number) => `${n.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}${NBSP}%`;
 
+import { DESIGN_CSS, designPages } from './designkp.ts';
+import type { DesignKpSnapshot } from './designkp.ts';
+
 const CSS = String.raw`
 :root{
   --paper:#f5f3ef; --card:#fbfaf8; --ink:#262625; --muted:#6b6a66; --line:#d8d5cf;
@@ -243,15 +246,22 @@ export function renderKpPage(k: KpSnapshot, o: KpPageOptions): string {
     ${foot(++page)}
   </section>`;
 
-  const items = k.items.map((it, i) => itemPage(k, it, i, imgUrl, ++page)).join('\n');
+  // дизайн-проект: свои страницы (оглавление, разделы, итог, принятые размеры, условия) вместо изделий, стоимости и гарантий
+  const design = (k as any).kind === 'design' ? (k as unknown as DesignKpSnapshot) : null;
+  let designHtml = '';
+  if (design) {
+    const r = designPages(design, page, { esc, nl, head, foot, rub: (n) => rubText(n, 1) }, valid);
+    designHtml = r.html; page = r.page;
+  }
+  const items = design ? '' : k.items.map((it, i) => itemPage(k, it, i, imgUrl, ++page)).join('\n');
 
-  const sumRows = k.items.map((it) => `<tr><td>${esc(it.title)}</td><td class="n">${rubText(it.price.retail, step)}</td></tr>`).join('')
+  const sumRows = design ? '' : k.items.map((it) => `<tr><td>${esc(it.title)}</td><td class="n">${rubText(it.price.retail, step)}</td></tr>`).join('')
     + (t.discount > 0 ? `<tr class="disc"><td>Скидка${t.discountPct != null ? ` ${pct(t.discountPct)}` : ''}</td><td class="n">−${rubText(t.discount, step)}</td></tr><tr><td>Мебель со скидкой</td><td class="n">${rubText(t.furniture, step)}</td></tr>` : '')
     + (t.montage > 0 ? `<tr><td>Монтаж</td><td class="n">${rubText(t.montage, step)}</td></tr>` : '')
     // доставку пишем всегда: суммой или «по согласованию», чтобы клиент не решил, что она бесплатная
     + (t.delivery > 0 ? `<tr><td>Доставка</td><td class="n">${rubText(t.delivery, step)}</td></tr>` : '<tr><td>Доставка</td><td class="n">по согласованию с менеджером</td></tr>')
     + `<tr class="tot"><td>Итого</td><td class="n">${rubText(t.total, step)}</td></tr>`;
-  const sum = `<section class="page" aria-label="Стоимость">
+  const sum = design ? designHtml : `<section class="page" aria-label="Стоимость">
     ${head('Стоимость проекта', 'Всё, что входит в это предложение')}
     <table class="sum"><tbody>${sumRows}</tbody></table>
     <div class="fix">Цена зафиксирована до ${valid}. После этой даты возможен перерасчёт по актуальным ценам поставщиков.</div>
@@ -262,7 +272,7 @@ export function renderKpPage(k: KpSnapshot, o: KpPageOptions): string {
     ${foot(++page)}
   </section>`;
 
-  const terms = `<section class="page" aria-label="Гарантии и условия">
+  const terms = design ? '' : `<section class="page" aria-label="Гарантии и условия">
     ${head('Гарантии и условия', 'На что вы можете рассчитывать')}
     <div class="cols">
       <div class="box"><h3>Гарантия</h3>${c.warrantyBig ? `<div class="big">${esc(c.warrantyBig)}</div>` : ''}<p>${esc(c.warrantyText)}</p></div>
@@ -277,7 +287,7 @@ export function renderKpPage(k: KpSnapshot, o: KpPageOptions): string {
   const tel = m.phone.replace(/[^\d+]/g, '');
   const final = `<section class="page final" aria-label="Следующий шаг">
     ${head('Следующий шаг', 'Что нужно, чтобы начать')}
-    <div><div class="tot-dark">${rubText(t.total, step)}</div><div class="ok">общая стоимость по этому предложению · зафиксирована до ${valid} · Сделано с культурой.</div></div>
+    <div><div class="tot-dark">${design ? rubText(design.totals.baseWithMontage, 1) : rubText(t.total, step)}</div><div class="ok">общая стоимость по этому предложению · зафиксирована до ${valid} · Сделано с культурой.</div></div>
     ${c.steps.length ? `<div class="steps">${c.steps.map((x, i) => `<div><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(x)}</span></div>`).join('')}</div>` : ''}
     <div class="mgr">
       <div class="who"><span>Ваш персональный менеджер</span><b>${esc(m.name)}</b><span>${esc([m.position || 'Менеджер салона', m.city].filter(Boolean).join(', '))}</span></div>
@@ -336,7 +346,7 @@ export function renderKpPage(k: KpSnapshot, o: KpPageOptions): string {
 <title>${esc(k.number)} · ${esc(c.name)}</title>
 <link rel="icon" href="/logo/cultura-group-logo-white.svg">
 <link rel="stylesheet" href="/fonts/fonts.css">
-<style>${CSS}</style>
+<style>${CSS}${DESIGN_CSS}</style>
 </head>
 <body>
 <main class="doc">

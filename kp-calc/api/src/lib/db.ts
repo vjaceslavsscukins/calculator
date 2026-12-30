@@ -12,6 +12,7 @@ export type Db = pg.Pool | pg.PoolClient;
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.meta.url));
 export const CATALOG_FILE = fileURLToPath(new URL('../../../data/catalog.json', import.meta.url));
+export const DESIGN_RATES_FILE = fileURLToPath(new URL('../../../data/design-rates.json', import.meta.url));
 export const CITIES = ['Москва', 'Краснодар'];
 
 // Любое число из базы приходит числом (int8 — счётчики, их хватает).
@@ -115,6 +116,18 @@ export async function seed(pool: pg.Pool, env: SeedEnv, log: (m: string) => void
     }
 
     await c.query('insert into settings (id, data) values (1, $1) on conflict (id) do nothing', [JSON.stringify(DEFAULT_SETTINGS)]);
+
+    // ставки дизайн-проекта — из data/design-rates.json, если справочник пуст
+    const { rows: [{ dn }] } = await c.query('select count(*)::int as dn from design_rates');
+    if (dn === 0) {
+      const { rates } = JSON.parse(await readFile(DESIGN_RATES_FILE, 'utf8')) as { rates: any[] };
+      let i = 0;
+      for (const r of rates) {
+        await c.query('insert into design_rates (key, name, unit, cost, budget_cost, budget_name, confirmed, note, sort) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+          [r.key, r.name, r.unit, r.cost, r.budgetCost ?? null, r.budgetName ?? null, !!r.confirmed, r.note ?? '', i++]);
+      }
+      log(`Ставки дизайн-проекта загружены: ${rates.length}`);
+    }
     await c.query('insert into company (id, data) values (1, $1) on conflict (id) do nothing', [JSON.stringify(DEFAULT_COMPANY)]);
 
     const email = envValue(env.OWNER_EMAIL).toLowerCase();

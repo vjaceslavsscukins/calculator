@@ -233,7 +233,7 @@ describe('сервер калькулятора КП', { skip: SKIP }, () => {
     assertNoCost(cat, 'прайс');
     const s = (await m1.get('/api/settings')).body;
     assertNoCost(s, 'настройки');
-    assert.deepEqual(Object.keys(s).sort(), ['deliveryDefaultRub', 'discountMaxManager', 'light', 'montagePct', 'roundTo']);
+    assert.deepEqual(Object.keys(s).sort(), ['deliveryDefaultRub', 'designMontagePct', 'discountMaxManager', 'light', 'montagePct', 'roundTo']);
     assert.equal(s.light.switches[0].id, 'none');
     // pro100 и реестр — тоже без цен
     assertNoCost((await m1.post('/api/pro100/parse', { kind: 'kitchen', text: 'Петли 4 шт' })).body, 'pro100');

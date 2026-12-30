@@ -19,7 +19,7 @@ RUN cd api && npm ci --omit=dev && npm cache clean --force
 COPY api/src ./api/src
 COPY engine/package.json ./engine/package.json
 COPY engine/src ./engine/src
-COPY data/catalog.json ./data/catalog.json
+COPY data/catalog.json data/design-rates.json data/design-example.json ./data/
 COPY --from=web /out/ ./web/
 USER node
 EXPOSE 8787
