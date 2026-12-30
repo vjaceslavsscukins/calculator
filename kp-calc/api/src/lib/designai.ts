@@ -103,6 +103,7 @@ export async function askDesignAi(env: DesignAiEnv, messages: any[], timeoutMs =
     const why = res.status === 401 || res.status === 403 ? 'неверный ключ нейросети'
       : res.status === 402 ? 'на счёте нейросети закончились деньги'
       : res.status === 413 ? 'файлы проекта слишком большие для нейросети'
+      : res.status === 400 && /file|pdf|document|image/i.test(String(msg)) ? 'модель не приняла файлы проекта. Выберите модель Claude (читает PDF) или загрузите листы картинками JPG/PNG'
       : res.status === 429 ? 'нейросеть перегружена, попробуйте через минуту'
       : `ответ ${res.status}${typeof msg === 'string' && msg ? `: ${msg.slice(0, 200)}` : ''}`;
     throw new AiError(502, `Нейросеть: ${why}`);

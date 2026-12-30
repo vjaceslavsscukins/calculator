@@ -324,6 +324,7 @@ export const api = {
   designRates: () => request<{ rates: DesignRateView[] }>('GET', '/api/design-rates'),
   addDesignRate: (r: Partial<DesignRateView> & { key?: string }) => request<{ rate: DesignRateView }>('POST', '/api/design-rates', r),
   saveDesignRate: (key: string, r: Partial<DesignRateView>) => request<{ rate: DesignRateView }>('PATCH', `/api/design-rates/${enc(key)}`, r),
+  designs: (q?: string) => request<{ designs: DesignSummary[] }>('GET', `/api/designs${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   clientDesigns: (clientId: string) => request<{ designs: DesignSummary[] }>('GET', `/api/clients/${enc(clientId)}/designs`),
   createDesign: (clientId: string, title: string, example = false) => request<DesignResponse>('POST', '/api/designs', { clientId, title, example }),
   design: (id: string) => request<DesignResponse>('GET', `/api/designs/${enc(id)}`),
@@ -394,7 +395,7 @@ export interface PriceImportInfo { id: number; createdAt: string; summary: Impor
 export interface DesignRateView { key: string; name: string; unit: string; confirmed: boolean; budgetName?: string | null; cost?: number; budgetCost?: number | null; note?: string }
 export interface DesignChatMessage { role: 'user' | 'assistant'; text: string; at: string; by?: string }
 export interface DesignFile { id: string; name: string; mime: string; size: number; createdAt: string }
-export interface DesignSummary { id: string; title: string; total: number; updatedAt: string; kps: number }
+export interface DesignSummary { id: string; title: string; total: number; updatedAt: string; kps: number; clientId?: string; clientName?: string; managerName?: string; cityName?: string }
 export interface DesignItemView { id: string; unitPrice: number; sum: number; montage: number; total: number; rateOnly: boolean; warnings: string[]; cost?: number; coef?: number }
 export interface DesignSectionView { id: string; code: string; name: string; appendix: boolean; base: number; montage: number; baseWithMontage: number; options: number; variants: number }
 export interface DesignView {

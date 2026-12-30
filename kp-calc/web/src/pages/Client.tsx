@@ -14,7 +14,6 @@ export function ClientPage() {
   const [calcs, setCalcs] = useState<CalcSummary[]>([]);
   const [kps, setKps] = useState<KpSummary[] | null>(null);
   const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
-  const [designBusy, setDesignBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -38,10 +37,6 @@ export function ClientPage() {
         <div className="actions">
           <button className="btn" type="button" onClick={() => setEditing((v) => !v)}>Изменить данные</button>
           <button className="btn" type="button" disabled={!calcs.length} title={calcs.length ? '' : 'Сначала создайте расчёт'} onClick={() => nav(`/clients/${client.id}/kp/new`)}>Собрать КП</button>
-          <button className="btn" type="button" disabled={designBusy} title="Индивидуальный объект по заявке и дизайн-проекту: разделы, позиции, ставки" onClick={async () => {
-            setDesignBusy(true);
-            try { const r = await api.createDesign(client.id, 'Дизайн-проект'); nav(`/designs/${r.design.id}`); } catch (x) { setErr(errText(x)); setDesignBusy(false); }
-          }}>Новый дизайн-проект</button>
           <button className="btn solid" type="button" onClick={() => setAdding((v) => !v)}>Новый расчёт</button>
         </div>
       </div>
@@ -52,6 +47,7 @@ export function ClientPage() {
       </div>
       {editing && <EditClient client={client} cities={meta?.cities ?? []} canCity={boss} onSaved={(c) => { setClient(c); setEditing(false); }} />}
       {adding && <NewCalcForm kinds={meta?.kinds ?? []} onCreate={async (title, kind) => {
+        if (kind === 'design') { const r = await api.createDesign(client.id, title); nav(`/designs/${r.design.id}`); return; }
         const r = await api.createCalculation(client.id, title, kind);
         nav(`/calculations/${r.calculation.id}`);
       }} onCancel={() => setAdding(false)} />}
@@ -117,7 +113,8 @@ export function ClientPage() {
   );
 }
 
-function NewCalcForm({ kinds, onCreate, onCancel }: { kinds: { id: ProductKind; title: string }[]; onCreate: (title: string, kind: ProductKind) => Promise<void>; onCancel: () => void }) {
+function NewCalcForm({ kinds, onCreate, onCancel }: { kinds: { id: ProductKind; title: string }[]; onCreate: (title: string, kind: ProductKind | 'design') => Promise<void>; onCancel: () => void }) {
+  const [mode, setMode] = useState<'pro100' | 'design'>('pro100');
   const [kind, setKind] = useState<ProductKind>(kinds[0]?.id ?? 'kitchen');
   const [title, setTitle] = useState('Кухня');
   const [touched, setTouched] = useState(false);
@@ -133,18 +130,28 @@ function NewCalcForm({ kinds, onCreate, onCancel }: { kinds: { id: ProductKind; 
     e.preventDefault();
     if (!title.trim()) { setErr('Укажите название расчёта, например «Кухня угловая».'); return; }
     setBusy(true); setErr(null);
-    try { await onCreate(title.trim(), kind); } catch (x) { setErr(errText(x)); setBusy(false); }
+    try { await onCreate(title.trim(), mode === 'design' ? 'design' : kind); } catch (x) { setErr(errText(x)); setBusy(false); }
   };
 
   return (
     <form className="box" onSubmit={submit}>
       <h2>Новый расчёт</h2>
+      <div className="calc-mode" role="radiogroup" aria-label="Как считаем">
+        <label className={mode === 'pro100' ? 'on' : ''}>
+          <input type="radio" name="mode" checked={mode === 'pro100'} onChange={() => { setMode('pro100'); if (!touched) setTitle(kind === 'kitchen' ? 'Кухня' : 'Шкаф'); }} />
+          <b>Расчёт из PRO100</b><span>Кухня или шкаф: вставляете вывод PRO100, портал считает по прайсу</span>
+        </label>
+        <label className={mode === 'design' ? 'on' : ''}>
+          <input type="radio" name="mode" checked={mode === 'design'} onChange={() => { setMode('design'); if (!touched) setTitle('Дизайн-проект'); }} />
+          <b>Быстрый расчёт по дизайн-проекту</b><span>Загружаете проект, нейросеть задаёт вопросы и собирает позиции, сразу КП</span>
+        </label>
+      </div>
       <div className="form-row">
-        <label className="field">Вид изделия
+        {mode === 'pro100' && <label className="field">Вид изделия
           <select value={kind} onChange={(e) => pickKind(e.target.value as ProductKind)}>
             {kinds.map((k) => <option key={k.id} value={k.id}>{k.title}</option>)}
           </select>
-        </label>
+        </label>}
         <label className="field wide">Название
           <input required value={title} onChange={(e) => { setTitle(e.target.value); setTouched(true); }} placeholder="Кухня угловая, шкаф в прихожую…" />
         </label>

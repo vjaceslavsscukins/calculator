@@ -534,3 +534,10 @@ select.cell option{color:#262625;background:#f7f6f3}
 .dp-items-toggle small{color:var(--muted);font-size:12.5px}
 .dp-items-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .dp-items{display:flex;flex-direction:column;gap:14px}
+.calc-mode{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.calc-mode label{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);padding:12px 14px;cursor:pointer;position:relative}
+.calc-mode label.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.calc-mode input{position:absolute;opacity:0;pointer-events:none}
+.calc-mode label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.calc-mode span{font-size:13px;color:var(--muted)}
+@media (max-width:720px){.calc-mode{grid-template-columns:1fr}}

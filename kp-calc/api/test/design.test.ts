@@ -56,6 +56,10 @@ describe('дизайн-проект', { skip: SKIP }, () => {
     assert.equal(o.expenses, 6202317);
     assert.ok(o.profit > 0);
     assert.equal((await m2.get(`/api/designs/${designId}`)).status, 404, 'чужой менеджер не видит');
+    const reg = (await m1.get('/api/designs?q=' + encodeURIComponent('Заказчик'))).body.designs;
+    assert.equal(reg.length, 1);
+    assert.equal(reg[0].clientName, 'Заказчик объекта');
+    assert.equal((await m2.get('/api/designs')).body.designs.length, 0, 'чужой менеджер не видит в реестре');
     const list = (await m1.get(`/api/clients/${client}/designs`)).body.designs;
     assert.equal(list.length, 1);
     assert.equal(list[0].total, 28192348);

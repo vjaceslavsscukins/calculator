@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, STATUS_TITLES, type CalcSummary, type Status } from '../api.ts';
+import { api, STATUS_TITLES, type CalcSummary, type DesignSummary, type Status } from '../api.ts';
 import { useApp } from '../app.tsx';
 import { ErrorNote } from '../components/Layout.tsx';
 import { DocsMenu } from '../components/DocsMenu.tsx';
@@ -13,12 +13,14 @@ export function CalculationsPage() {
   const [q, setQ] = useState('');
   const [list, setList] = useState<CalcSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [designs, setDesigns] = useState<DesignSummary[] | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => {
       api.calculations(status || undefined, q.trim() || undefined)
         .then((r) => { setList(r.calculations); setErr(null); })
         .catch((x) => setErr(errText(x)));
+      api.designs(q.trim() || undefined).then((r) => setDesigns(r.designs)).catch(() => setDesigns([]));
     }, 250);
     return () => clearTimeout(t);
   }, [status, q]);
@@ -26,7 +28,7 @@ export function CalculationsPage() {
   return (
     <section className="view">
       <div className="head">
-        <div><div className="eyebrow">Реестр</div><h1>Расчёты</h1></div>
+        <div><div className="eyebrow">Реестр · из PRO100 и по дизайн-проектам</div><h1>Расчёты</h1></div>
         <p className="foot">Новый расчёт создаётся в карточке клиента.</p>
       </div>
       <div className="form-row">
@@ -61,6 +63,23 @@ export function CalculationsPage() {
           </tbody>
         </table>
       </div>
+      {!!designs?.length && (
+        <div className="panel">
+          <h2>По дизайн-проектам</h2>
+          <table className="tab">
+            <thead><tr><th>Клиент</th><th>Проект</th><th className="num">База с монтажом</th><th>КП</th><th>Менеджер</th><th>Город</th><th>Изменён</th></tr></thead>
+            <tbody>
+              {designs.map((d) => (
+                <tr key={d.id} className="click" onClick={() => nav(`/designs/${d.id}`)}>
+                  <td><Link to={`/clients/${d.clientId}`} onClick={(e) => e.stopPropagation()}>{d.clientName}</Link></td>
+                  <td>{d.title}</td><td className="num">{rub(d.total, 1)}</td><td>{d.kps || '—'}</td>
+                  <td>{d.managerName}</td><td>{d.cityName}</td><td>{dateTime(d.updatedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

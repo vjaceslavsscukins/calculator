@@ -11,7 +11,7 @@ import { tx } from '../lib/db.ts';
 import { newToken } from '../lib/security.ts';
 import { HttpError } from '../lib/view.ts';
 import type { Role } from '../lib/view.ts';
-import { UUID, fullName, notFound, scope, text } from '../core/shared.ts';
+import { UUID, fullName, likeArg, notFound, scope, text } from '../core/shared.ts';
 import type { User } from '../core/shared.ts';
 import type { AppContext } from '../core/context.ts';
 import { DEFAULT_COMPANY, kpNumber, normalizeCompany } from './kpdata.ts';
@@ -168,6 +168,21 @@ export async function registerDesign(app: FastifyInstance, ctx: AppContext): Pro
   });
 
   // ========== Проекты ==========
+  /** Реестр дизайн-проектов (видимых пользователю) — на странице «Расчёты». */
+  app.get('/api/designs', async (req: any) => {
+    const u = me(req);
+    const q = text(req.query?.q, 100);
+    const params: unknown[] = [];
+    let extra = '';
+    if (q) { params.push(likeArg(q)); extra = ` and (d.title ilike $${params.length} or cl.name ilike $${params.length})`; }
+    const { rows } = await pool.query(
+      `select d.id, d.title, d.total, d.updated_at, d.client_id, cl.name as client_name, m.first_name as m_first, m.last_name as m_last, ci.name as city_name,
+              (select count(*)::int from kps k where k.design_id = d.id) as kps
+         from design_projects d join clients cl on cl.id = d.client_id left join users m on m.id = cl.manager_id left join cities ci on ci.id = cl.city_id
+        where ${scope(u, params)}${extra} order by d.updated_at desc limit 300`, params);
+    return { designs: rows.map((r) => ({ id: r.id, title: r.title, total: r.total, updatedAt: r.updated_at, kps: r.kps, clientId: r.client_id, clientName: r.client_name, managerName: fullName(r.m_first, r.m_last), cityName: r.city_name ?? '' })) };
+  });
+
   app.get('/api/clients/:id/designs', async (req: any) => {
     const u = me(req);
     const cl = await visibleClient(u, typeof req.params.id === 'string' && UUID.test(req.params.id) ? req.params.id : (() => { throw notFound(); })());
